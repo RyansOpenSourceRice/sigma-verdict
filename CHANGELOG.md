@@ -19,8 +19,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   `Load_Duplicate_Selection`, `Load_Bad_Metadata`,
   `Load_Missing_Field`, with byte-offset `Detail` where known. Corpus
   adds vectors for `startswith`, `endswith`, `utf16be`, `gte`/`lt`/
-  `lte`, `windash` over integers, two-matcher chains, and every new
-  schema failure.
+  `lte`, `windash` over integers, two-matcher chains, and the new
+  schema failures; `validation_smoke` covers duplicate keys inline
+  (duplicate YAML keys are not valid corpus fixtures for `check-yaml`).
 - P5 state-model slice: shared `Sigma_Verdict.Time` and
   `Sigma_Verdict.Threshold`, `Sigma_Verdict.Correlation`
   (caller-owned event-count window), `Sigma_Verdict.Value_Window`

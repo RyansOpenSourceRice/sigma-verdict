@@ -21,6 +21,23 @@ procedure Validation_Smoke is
       end if;
    end Check;
 
+   procedure Load_Text
+     (Source : String; Name : String; Want : Load_Error;
+      Want_Detail : Boolean := False)
+   is
+   begin
+      Load_Detection (Source, Rule, Error, Detail);
+      if Error /= Want then
+         Ada.Text_IO.Put_Line
+           ("UNEXPECTED LOAD: " & Load_Error'Image (Error) &
+            " at" & Natural'Image (Detail));
+         raise Program_Error with "validation load failed: " & Name;
+      end if;
+      if Want_Detail then
+         Check (Detail > 0, "detail offset for " & Name);
+      end if;
+   end Load_Text;
+
    procedure Load_File
      (Path : String; Want : Load_Error; Want_Detail : Boolean := False)
    is
@@ -41,16 +58,7 @@ procedure Validation_Smoke is
          end;
       end loop;
       Ada.Text_IO.Close (F);
-      Load_Detection (Text (1 .. Last), Rule, Error, Detail);
-      if Error /= Want then
-         Ada.Text_IO.Put_Line
-           ("UNEXPECTED LOAD: " & Load_Error'Image (Error) &
-            " at" & Natural'Image (Detail));
-         raise Program_Error with "validation load failed: " & Path;
-      end if;
-      if Want_Detail then
-         Check (Detail > 0, "detail offset for " & Path);
-      end if;
+      Load_Text (Text (1 .. Last), Path, Want, Want_Detail);
    end Load_File;
 
 begin
@@ -76,8 +84,16 @@ begin
               Load_Bad_Metadata, True);
    Load_File ("tests/corpus/schema_empty_license.yml",
               Load_Bad_Metadata, True);
-   Load_File ("tests/corpus/schema_duplicate_title.yml",
-              Load_Bad_Metadata, True);
+   Load_Text
+     ("title: First title" & ASCII.LF &
+      "title: Second title" & ASCII.LF &
+      "logsource:" & ASCII.LF &
+      "  product: windows" & ASCII.LF &
+      "detection:" & ASCII.LF &
+      "  selection:" & ASCII.LF &
+      "    EventID: 4728" & ASCII.LF &
+      "  condition: selection" & ASCII.LF,
+      "inline duplicate title", Load_Bad_Metadata, True);
    Ada.Text_IO.Put_Line ("rejected: bad/duplicate title/id/status/license");
 
    --  logsource must be a non-empty mapping with a classifier and
@@ -95,8 +111,16 @@ begin
    --  conditions are schema errors.
    Load_File ("tests/corpus/schema_missing_condition.yml",
               Load_Empty_Rule);
-   Load_File ("tests/corpus/schema_duplicate_condition.yml",
-              Load_Bad_Metadata, True);
+   Load_Text
+     ("title: Duplicate condition" & ASCII.LF &
+      "logsource:" & ASCII.LF &
+      "  product: windows" & ASCII.LF &
+      "detection:" & ASCII.LF &
+      "  selection:" & ASCII.LF &
+      "    EventID: 4728" & ASCII.LF &
+      "  condition: selection" & ASCII.LF &
+      "  condition: selection" & ASCII.LF,
+      "inline duplicate condition", Load_Bad_Metadata, True);
    Load_File ("tests/corpus/schema_detection_scalar.yml",
               Load_Bad_Metadata, True);
    Load_File ("tests/corpus/schema_condition_mapping.yml",
@@ -111,8 +135,17 @@ begin
               Load_Unresolved_Condition, True);
    Load_File ("tests/corpus/schema_unresolved_prefix.yml",
               Load_Unresolved_Condition, True);
-   Load_File ("tests/corpus/schema_duplicate_selection.yml",
-              Load_Duplicate_Selection, True);
+   Load_Text
+     ("title: Duplicate selection" & ASCII.LF &
+      "logsource:" & ASCII.LF &
+      "  product: windows" & ASCII.LF &
+      "detection:" & ASCII.LF &
+      "  selection:" & ASCII.LF &
+      "    EventID: 4728" & ASCII.LF &
+      "  selection:" & ASCII.LF &
+      "    EventID: 4729" & ASCII.LF &
+      "  condition: selection" & ASCII.LF,
+      "inline duplicate selection", Load_Duplicate_Selection, True);
    Ada.Text_IO.Put_Line ("rejected: unresolved/duplicate references");
 
    --  Chain legality: two matchers are refused at load, and a view
