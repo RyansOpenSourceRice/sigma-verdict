@@ -18,5 +18,9 @@ package Sigma_Verdict.Proof_Support is
       Max_Event_Fields      => 2,
       Max_Condition_Nodes   => 4,
       Max_Modifiers_Per_Field => 2,
-      Max_Pattern_Length    => 16);
+      Max_Pattern_Length    => 16,
+      Max_Pattern_Code      => 128,
+      Max_View_Length       => 34,
+      Max_Placeholders      => 2,
+      Max_Placeholder_Values => 2);
 end Sigma_Verdict.Proof_Support;

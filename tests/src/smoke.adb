@@ -1227,4 +1227,279 @@ begin
                             others => Mod_None]);
    Check (not Chain_Supported (Rule.Selections (1).Fields (1).Modifiers),
           "gate pattern plus comparison refused");
+
+   --  ---- P3b: fieldref + expand ----
+
+   --  Gate: references compose with anchor matchers and flags only.
+   Rule.Selections (1).Fields (1).Modifiers :=
+     (Count => 1, Items => [1 => Mod_Fieldref, others => Mod_None]);
+   Check (Chain_Supported (Rule.Selections (1).Fields (1).Modifiers),
+          "gate fieldref bare");
+   Rule.Selections (1).Fields (1).Modifiers :=
+     (Count => 2, Items => [1 => Mod_Contains, 2 => Mod_Fieldref,
+                            others => Mod_None]);
+   Check (Chain_Supported (Rule.Selections (1).Fields (1).Modifiers),
+          "gate contains plus fieldref");
+   Rule.Selections (1).Fields (1).Modifiers :=
+     (Count => 2, Items => [1 => Mod_Fieldref, 2 => Mod_Re,
+                            others => Mod_None]);
+   Check (not Chain_Supported (Rule.Selections (1).Fields (1).Modifiers),
+          "gate fieldref plus re refused");
+   Rule.Selections (1).Fields (1).Modifiers :=
+     (Count => 2, Items => [1 => Mod_Fieldref, 2 => Mod_GT,
+                            others => Mod_None]);
+   Check (not Chain_Supported (Rule.Selections (1).Fields (1).Modifiers),
+          "gate fieldref plus comparison refused");
+   Rule.Selections (1).Fields (1).Modifiers :=
+     (Count => 2, Items => [1 => Mod_Fieldref, 2 => Mod_Wide,
+                            others => Mod_None]);
+   Check (not Chain_Supported (Rule.Selections (1).Fields (1).Modifiers),
+          "gate fieldref plus view refused");
+   Rule.Selections (1).Fields (1).Modifiers :=
+     (Count => 2, Items => [1 => Mod_Fieldref, 2 => Mod_Fieldref,
+                            others => Mod_None]);
+   Check (not Chain_Supported (Rule.Selections (1).Fields (1).Modifiers),
+          "gate fieldref plus fieldref refused");
+   Rule.Selections (1).Fields (1).Modifiers :=
+     (Count => 2, Items => [1 => Mod_Fieldref, 2 => Mod_Expand,
+                            others => Mod_None]);
+   Check (not Chain_Supported (Rule.Selections (1).Fields (1).Modifiers),
+          "gate fieldref plus expand refused");
+   Rule.Selections (1).Fields (1).Modifiers :=
+     (Count => 1, Items => [1 => Mod_Expand, others => Mod_None]);
+   Check (Chain_Supported (Rule.Selections (1).Fields (1).Modifiers),
+          "gate expand bare");
+   Rule.Selections (1).Fields (1).Modifiers :=
+     (Count => 2, Items => [1 => Mod_Expand, 2 => Mod_Cased,
+                            others => Mod_None]);
+   Check (Chain_Supported (Rule.Selections (1).Fields (1).Modifiers),
+          "gate expand plus cased");
+   Rule.Selections (1).Fields (1).Modifiers :=
+     (Count => 2, Items => [1 => Mod_Expand, 2 => Mod_CIDR,
+                            others => Mod_None]);
+   Check (not Chain_Supported (Rule.Selections (1).Fields (1).Modifiers),
+          "gate expand plus cidr refused");
+
+   --  fieldref: CommandLine equals the Image field's runtime text.
+   Rule.Selections (1).Field_Count := 1;
+   Rule.Selections (1).Fields (1) :=
+     (Field     => To_Field_Name ("CommandLine").Value,
+      Modifiers => (Count => 1, Items => [1 => Mod_Fieldref,
+                                          others => Mod_None]),
+      Expected  => (Kind   => E_Text,
+                     Single => To_Value_Text ("Image").Value),
+      Views     => (others => <>));
+   Event.Count := 2;
+   Event.Fields (1).Name := To_Field_Name ("CommandLine").Value;
+   Event.Fields (1).Value :=
+     (Kind => V_Text,
+      Text_Value => To_Event_Text ("C:\x\whoami.exe").Value);
+   Event.Fields (2).Name := To_Field_Name ("Image").Value;
+   Event.Fields (2).Value :=
+     (Kind => V_Text,
+      Text_Value => To_Event_Text ("C:\x\whoami.exe").Value);
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then R.Matched, "fieldref equal");
+   Event.Fields (2).Value :=
+     (Kind => V_Text, Text_Value => To_Event_Text ("C:\x\other.exe").Value);
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then not R.Matched, "fieldref differ");
+   Event.Count := 1;
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then not R.Matched,
+          "fieldref missing target");
+   Event.Count := 2;
+   Event.Fields (2).Value := (Kind => V_Int, Int_Value => 7);
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then not R.Matched,
+          "fieldref type mix");
+
+   --  fieldref over integers: EventID equals OtherId.
+   Rule.Selections (1).Fields (1) :=
+     (Field     => To_Field_Name ("EventID").Value,
+      Modifiers => (Count => 1, Items => [1 => Mod_Fieldref,
+                                          others => Mod_None]),
+      Expected  => (Kind   => E_Text,
+                     Single => To_Value_Text ("OtherId").Value),
+      Views     => (others => <>));
+   Event.Fields (1).Name := To_Field_Name ("EventID").Value;
+   Event.Fields (1).Value := (Kind => V_Int, Int_Value => 4728);
+   Event.Fields (2).Name := To_Field_Name ("OtherId").Value;
+   Event.Fields (2).Value := (Kind => V_Int, Int_Value => 4728);
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then R.Matched, "fieldref int equal");
+   Event.Fields (2).Value := (Kind => V_Int, Int_Value => 4738);
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then not R.Matched,
+          "fieldref int differ");
+
+   --  fieldref with contains: CommandLine contains the Image text.
+   Rule.Selections (1).Fields (1) :=
+     (Field     => To_Field_Name ("CommandLine").Value,
+      Modifiers => (Count => 2, Items => [1 => Mod_Contains,
+                                          2 => Mod_Fieldref,
+                                          others => Mod_None]),
+      Expected  => (Kind   => E_Text,
+                     Single => To_Value_Text ("Image").Value),
+      Views     => (others => <>));
+   Event.Fields (1).Name := To_Field_Name ("CommandLine").Value;
+   Event.Fields (1).Value :=
+     (Kind => V_Text,
+      Text_Value => To_Event_Text ("run C:\x\whoami.exe now").Value);
+   Event.Fields (2).Name := To_Field_Name ("Image").Value;
+   Event.Fields (2).Value :=
+     (Kind => V_Text,
+      Text_Value => To_Event_Text ("whoami.exe").Value);
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then R.Matched, "fieldref contains");
+   Event.Fields (2).Value :=
+     (Kind => V_Text, Text_Value => To_Event_Text ("other.exe").Value);
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then not R.Matched,
+          "fieldref contains miss");
+
+   --  expand: CommandLine matches the substituted template.
+   declare
+      Map : Placeholder_Map := Empty_Placeholders;
+      Ok  : Boolean;
+   begin
+      Add_Placeholder (Map, To_Field_Name ("SystemDrive").Value,
+                       To_Value_Text ("C:").Value, Ok);
+      Check (Ok, "map add first");
+      Add_Placeholder (Map, To_Field_Name ("SystemDrive").Value,
+                       To_Value_Text ("D:").Value, Ok);
+      Check (Ok, "map add second value");
+      Rule.Selections (1).Fields (1) :=
+        (Field     => To_Field_Name ("CommandLine").Value,
+         Modifiers => (Count => 1, Items => [1 => Mod_Expand,
+                                             others => Mod_None]),
+         Expected  => (Kind   => E_Text,
+                        Single => To_Value_Text
+                          ("%SystemDrive%\x\whoami.exe").Value),
+         Views     => (others => <>));
+      Event.Fields (1).Value :=
+        (Kind => V_Text,
+         Text_Value => To_Event_Text ("C:\x\whoami.exe").Value);
+      R := Evaluate (Rule, Event, Map);
+      Check (R.Error = Error_None and then R.Matched, "expand first");
+      Event.Fields (1).Value :=
+        (Kind => V_Text,
+         Text_Value => To_Event_Text ("D:\x\whoami.exe").Value);
+      R := Evaluate (Rule, Event, Map);
+      Check (R.Error = Error_None and then R.Matched, "expand second");
+      Event.Fields (1).Value :=
+        (Kind => V_Text,
+         Text_Value => To_Event_Text ("E:\x\whoami.exe").Value);
+      R := Evaluate (Rule, Event, Map);
+      Check (R.Error = Error_None and then not R.Matched, "expand miss");
+
+      --  Unknown names fail closed, never silently miss: an explicit
+      --  map without the name and the default empty map agree.
+      Rule.Selections (1).Fields (1).Expected :=
+        (Kind   => E_Text,
+         Single => To_Value_Text ("%Nope%\x").Value);
+      R := Evaluate (Rule, Event, Map);
+      Check (R.Error = Error_Unsupported_Modifier
+               and then not R.Matched,
+             "expand unknown name");
+      R := Evaluate (Rule, Event);
+      Check (R.Error = Error_Unsupported_Modifier
+               and then not R.Matched,
+             "expand default empty map");
+
+      --  An entry with no values is a vacuous OR: clean non-match.
+      declare
+         Bare : Placeholder_Map := Empty_Placeholders;
+      begin
+         Bare.Count := 1;
+         Bare.Entries (1).Name := To_Field_Name ("SystemDrive").Value;
+         Rule.Selections (1).Fields (1).Expected :=
+           (Kind   => E_Text,
+            Single => To_Value_Text ("%SystemDrive%\x").Value);
+         R := Evaluate (Rule, Event, Bare);
+         Check (R.Error = Error_None and then not R.Matched,
+                "expand empty values");
+      end;
+
+      --  Core-leniency: malformed spans the loader would reject read
+      --  literally here, so hand-built rules stay total.
+      Rule.Selections (1).Fields (1).Expected :=
+        (Kind   => E_Text,
+         Single => To_Value_Text ("100%").Value);
+      Event.Fields (1).Value :=
+        (Kind => V_Text, Text_Value => To_Event_Text ("100%").Value);
+      R := Evaluate (Rule, Event, Map);
+      Check (R.Error = Error_None and then R.Matched, "expand lone pct");
+
+      --  Over-long combinations are provable non-matches: an
+      --  expansion past any event value cannot match, so it drops
+      --  to a clean miss instead of truncating.
+      declare
+         T : String (1 .. 510);
+         V : constant String (1 .. 512) := [others => 'x'];
+      begin
+         for I in 0 .. 169 loop
+            T (I * 3 + 1 .. I * 3 + 3) := "%A%";
+         end loop;
+         Add_Placeholder (Map, To_Field_Name ("A").Value,
+                          To_Value_Text (V).Value, Ok);
+         Check (Ok, "map add long");
+         Rule.Selections (1).Fields (1).Expected :=
+           (Kind   => E_Text,
+            Single => To_Value_Text (T).Value);
+         Event.Fields (1).Value :=
+           (Kind => V_Text, Text_Value => To_Event_Text ("short").Value);
+         R := Evaluate (Rule, Event, Map);
+         Check (R.Error = Error_None and then not R.Matched,
+                "expand over-long");
+      end;
+
+      --  Combination cap: 8 x 8 alternatives exceed one list's
+      --  worth, so the match answers Unsupported instead of
+      --  dropping combinations silently.
+      for I in 1 .. 8 loop
+         Add_Placeholder (Map, To_Field_Name ("B").Value,
+                          To_Value_Text ("b").Value, Ok);
+         Check (Ok, "map add bee");
+         Add_Placeholder (Map, To_Field_Name ("C").Value,
+                          To_Value_Text ("c").Value, Ok);
+         Check (Ok, "map add cee");
+      end loop;
+      Rule.Selections (1).Fields (1).Expected :=
+        (Kind   => E_Text,
+         Single => To_Value_Text ("%B%-%C%").Value);
+      R := Evaluate (Rule, Event, Map);
+      Check (R.Error = Error_Unsupported_Modifier
+               and then not R.Matched,
+             "expand combo cap");
+   end;
+
+   --  expand with contains: template inside a wider match.
+   declare
+      Map : Placeholder_Map := Empty_Placeholders;
+      Ok  : Boolean;
+   begin
+      Add_Placeholder (Map, To_Field_Name ("Tool").Value,
+                       To_Value_Text ("whoami").Value, Ok);
+      Check (Ok, "map add tool");
+      Rule.Selections (1).Fields (1) :=
+        (Field     => To_Field_Name ("CommandLine").Value,
+         Modifiers => (Count => 2, Items => [1 => Mod_Contains,
+                                             2 => Mod_Expand,
+                                             others => Mod_None]),
+         Expected  => (Kind   => E_Text,
+                        Single => To_Value_Text ("run %Tool% now").Value),
+         Views     => (others => <>));
+      Event.Fields (1).Value :=
+        (Kind => V_Text,
+         Text_Value => To_Event_Text ("please run whoami now sir").Value);
+      R := Evaluate (Rule, Event, Map);
+      Check (R.Error = Error_None and then R.Matched, "expand contains");
+      Event.Fields (1).Value :=
+        (Kind => V_Text,
+         Text_Value => To_Event_Text ("please run bob now sir").Value);
+      R := Evaluate (Rule, Event, Map);
+      Check (R.Error = Error_None and then not R.Matched,
+             "expand contains miss");
+   end;
 end Smoke;

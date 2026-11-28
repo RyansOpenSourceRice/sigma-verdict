@@ -57,4 +57,10 @@ package Sigma_Verdict.Limits with SPARK_Mode is
    --  BOM over a full-length value (2 bytes per byte plus 2 BOM bytes).
    Default_View_Length : constant := 2 * Default_Value_Length + 2;
 
+   --  Placeholder names mapped per Evaluate call (`expand`, P3b).
+   Default_Placeholders : constant := 8;
+
+   --  Values per placeholder name (matched as OR alternatives).
+   Default_Placeholder_Values : constant := 8;
+
 end Sigma_Verdict.Limits;

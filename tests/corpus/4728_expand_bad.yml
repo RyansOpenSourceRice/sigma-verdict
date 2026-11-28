@@ -1,0 +1,9 @@
+title: Expand malformed template refusal test
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID: 4728
+    CommandLine|expand: 'run %Tool here'
+  condition: selection

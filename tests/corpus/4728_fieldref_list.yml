@@ -1,0 +1,11 @@
+title: Field reference list refusal test
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID: 4728
+    CommandLine|fieldref:
+      - ParentCommandLine
+      - Image
+  condition: selection
