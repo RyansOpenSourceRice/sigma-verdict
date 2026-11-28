@@ -1,0 +1,13 @@
+title: Many distinct users
+id: 0e95725d-7320-415d-80f7-004da920fc12
+correlation:
+  type: value_count
+  rules:
+    - rule_a
+  group-by:
+    - ComputerName
+    - WorkstationName
+  timespan: 1d
+  condition:
+    field: User
+    gt: 10

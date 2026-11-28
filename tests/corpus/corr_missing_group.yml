@@ -1,0 +1,8 @@
+title: Missing group-by
+correlation:
+  type: event_count
+  rules:
+    - rule_a
+  timespan: 5m
+  condition:
+    gt: 10

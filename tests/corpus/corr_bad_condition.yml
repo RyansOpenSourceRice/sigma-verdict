@@ -1,0 +1,11 @@
+title: Event count with value field
+correlation:
+  type: event_count
+  rules:
+    - rule_a
+  group-by:
+    - User
+  timespan: 5m
+  condition:
+    field: User
+    gt: 10

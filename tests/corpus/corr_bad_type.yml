@@ -1,0 +1,10 @@
+title: Unsupported correlation type
+correlation:
+  type: value_sum
+  rules:
+    - rule_a
+  group-by:
+    - User
+  timespan: 1h
+  condition:
+    gt: 10

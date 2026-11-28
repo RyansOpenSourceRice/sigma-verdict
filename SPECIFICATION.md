@@ -28,8 +28,19 @@
   `All_Seen` for `temporal`, `Ordered` for `temporal_ordered`),
   `Sigma_Verdict.Group_Keys` (bounded append-only key-to-slot table)
   and `Sigma_Verdict.Boundary.Parse_Timeframe` (`s`/`m`/`h`/`d`/`w` to
-  seconds). Correlation-rule YAML loading and rule-reference
-  resolution remain P5 follow-ups; stateless `Evaluate` is unchanged.
+  seconds).
+- P5 correlation loader: `Sigma_Verdict.Correlation_Spec` carries the
+  parsed kind, rule references, group fields, timespan, comparator,
+  threshold and value_count field; `Resolve` maps references to a
+  caller-owned name/id catalog. `Sigma_Verdict.Boundary.Load_Correlation`
+  accepts the four 2.x types (`event_count`, `value_count`, `temporal`,
+  `temporal_ordered`) and the six comparators (`gt`, `gte`, `lt`,
+  `lte`, `eq`, `neq`). `aliases`, multi-field `value_count`,
+  `value_sum`/`value_avg`/`value_percentile` and multi-document
+  streams are refused explicitly (`Load_Unsupported_Correlation`).
+  New `Load_Error` variants: `Load_Unsupported_Correlation`,
+  `Load_Bad_Correlation`, `Load_Empty_Correlation`,
+  `Load_Too_Many_Rules`. Stateless `Evaluate` is unchanged.
 - `Field_Name` carries `Dynamic_Predicate (Length <= Max_Field_Length)`:
   only constructor-built names are valid; out-of-range `Length` fails
   fast instead of producing unprovable slices.
@@ -48,7 +59,7 @@
 | Illegal chains (several matchers, mixed views, mixed operators) | `Unsupported` | — |
 | `utf16le` (non-canonical), views over integers, `base64offset` over lists | `Load_Unknown_Modifier` / `Load_Bad_Value` / `Load_Unsupported_Chain` | — |
 | `gt`/`gte`/`lt`/`lte`, `cidr` (v4+v6) | evaluate | — |
-| `neq` | `Unsupported` (no token mapped; not in P2 scope) | — |
+| `neq` in detection comparisons | `Unsupported` (no token mapped; not in P2 scope) | — |
 | Wildcards: implicit unescaped `*`/`?` (glob; no explicit token in 2.x) | evaluate (NFA; bare full-match, matcher tokens anchor) | — |
 | `re` spec PCRE subset: literals, `.` `^$` `*` `+` `?` `{n,m}`, classes `[a-z]` `[^a-z]`, alternation, grouping, `i`/`m`/`s` subflags | evaluate (Thompson NFA, single-pass Pike VM; bare `re` searches) | — |
 | `re` PCRE escapes `\n` `\t` `\r` `\\` plus escaped metacharacters | evaluate (literals/controls) | — |
@@ -67,8 +78,8 @@
 | Legacy aggregation `base \| count() [by F {, F}] cmp N` | loads to `N_Count`; `Evaluate` `Unsupported` | P5 evaluation |
 | Distinct `count(field)` | `Load_Unknown_Condition` (P4b subset) | — |
 | `near` | `Load_Unknown_Condition` (deferred, not opposed) | — |
-| Correlations: `event_count`, `value_count`, `temporal`, `temporal_ordered` windows + timeframe parsing + group keys | core windows / `Parse_Timeframe` / `Group_Keys` evaluate | P5 loader, rule-reference resolution |
-| Correlation-rule YAML (`correlation:` section) | out of scope | P5 |
+| Correlations: `event_count`, `value_count`, `temporal`, `temporal_ordered` | windows / `Parse_Timeframe` / `Group_Keys` / `Load_Correlation` / `Resolve` evaluate | `aliases`, multi-field `value_count`, `value_sum`/`value_avg`/`value_percentile` (refused) |
+| Correlation comparators `gt`/`gte`/`lt`/`lte`/`eq`/`neq` | `Load_Correlation` maps to `Threshold.Kind` | — |
 
 ## Growing pattern subset (P3a transparency log)
 

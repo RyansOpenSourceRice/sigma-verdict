@@ -3,6 +3,7 @@
 
 with Sigma_Verdict.IP;
 with Sigma_Verdict.Limits;
+with Sigma_Verdict.Threshold;
 with Yaml;
 with Yaml.Parser;
 
@@ -12,6 +13,7 @@ use Yaml.Parser;
 package body Sigma_Verdict.Boundary with SPARK_Mode => Off is
 
    use E;
+   use type Correlation_Spec.Kind;
 
 package IP renames Sigma_Verdict.IP;
 
@@ -2872,5 +2874,554 @@ package IP renames Sigma_Verdict.IP;
       Ticks := Acc * Mult;
       Ok := True;
    end Parse_Timeframe;
+
+   ------------------------
+   --  Correlation loader --
+   ------------------------
+
+   Max_Correlation_Depth : constant := 8;
+
+   type CFrame_Kind is
+     (CF_Root, CF_Correlation, CF_Condition, CF_Rules, CF_Groups, CF_Skip);
+
+   type CFrame is record
+      Kind         : CFrame_Kind := CF_Root;
+      Expects_Key  : Boolean := True;
+      Key_Len      : Natural := 0;
+      Key          : Key_Buffer := [others => ' '];
+      Skip_Nesting : Natural := 0;
+   end record;
+
+   type CFrame_Array is array (1 .. Max_Correlation_Depth) of CFrame;
+
+   type CLoader is record
+      Spec             : Correlation_Spec.Spec := Correlation_Spec.Empty_Spec;
+      Frames           : CFrame_Array;
+      Depth            : Natural := 0;
+      Error            : Load_Error := Load_Ok;
+      Detail           : Natural := 0;
+      Seen_Correlation : Boolean := False;
+      Seen_Type        : Boolean := False;
+      Seen_Rules       : Boolean := False;
+      Seen_Groups      : Boolean := False;
+      Seen_Timespan    : Boolean := False;
+      Seen_Condition   : Boolean := False;
+      Seen_Field       : Boolean := False;
+      Seen_Cmp         : Boolean := False;
+   end record;
+
+   procedure CFail
+     (L : in out CLoader; E : Load_Error; Loc : Natural := 0)
+   is
+   begin
+      if L.Error = Load_Ok then
+         L.Error := E;
+         L.Detail := Loc;
+      end if;
+   end CFail;
+
+   procedure Push
+     (L : in out CLoader; Kind : CFrame_Kind; Loc : Natural)
+   is
+   begin
+      if L.Depth = Max_Correlation_Depth then
+         CFail (L, Load_Bad_Correlation, Loc);
+         return;
+      end if;
+      L.Depth := L.Depth + 1;
+      L.Frames (L.Depth) := (Kind => Kind, others => <>);
+   end Push;
+
+   procedure Pop (L : in out CLoader; Loc : Natural) is
+   begin
+      if L.Depth = 0 then
+         CFail (L, Load_Bad_Correlation, Loc);
+      else
+         L.Depth := L.Depth - 1;
+      end if;
+   end Pop;
+
+   function Key_Of (F : CFrame) return String is
+     (F.Key (1 .. F.Key_Len));
+
+   procedure Set_Key
+     (L : in out CLoader; Text : String; Loc : Natural)
+   is
+      F : CFrame renames L.Frames (L.Depth);
+   begin
+      if Text'Length > Max_Key_Length then
+         CFail (L, Load_Too_Long, Loc);
+         return;
+      end if;
+      F.Key_Len := Text'Length;
+      F.Key (1 .. Text'Length) := Text;
+      F.Expects_Key := False;
+   end Set_Key;
+
+   procedure Parse_Natural_Text
+     (Text : String; Value : out Natural; Ok : out Boolean)
+   is
+      Acc : Natural := 0;
+      D   : Natural;
+   begin
+      Value := 0;
+      Ok := False;
+      if Text'Length = 0 then
+         return;
+      end if;
+      for I in Text'Range loop
+         if Text (I) not in '0' .. '9' then
+            return;
+         end if;
+         D := Character'Pos (Text (I)) - Character'Pos ('0');
+         if Acc > (Natural'Last - D) / 10 then
+            return;
+         end if;
+         Acc := Acc * 10 + D;
+      end loop;
+      Value := Acc;
+      Ok := True;
+   end Parse_Natural_Text;
+
+   procedure Add_Rule (L : in out CLoader; Text : String; Loc : Natural) is
+      R : constant Correlation_Spec.Text_Result :=
+        Correlation_Spec.To_Text (Text);
+   begin
+      if not R.Ok then
+         CFail (L, Load_Too_Long, Loc);
+         return;
+      end if;
+      if L.Spec.Rule_Count = Correlation_Spec.Max_Rule_Refs then
+         CFail (L, Load_Too_Many_Rules, Loc);
+         return;
+      end if;
+      L.Spec.Rule_Count := L.Spec.Rule_Count + 1;
+      L.Spec.Rules (L.Spec.Rule_Count) := R.Value;
+   end Add_Rule;
+
+   procedure Add_Group (L : in out CLoader; Text : String; Loc : Natural) is
+      R : constant Correlation_Spec.Text_Result :=
+        Correlation_Spec.To_Text (Text);
+   begin
+      if not R.Ok then
+         CFail (L, Load_Too_Long, Loc);
+         return;
+      end if;
+      if L.Spec.Groups_Count = Correlation_Spec.Max_Groups then
+         CFail (L, Load_Too_Many_Fields, Loc);
+         return;
+      end if;
+      L.Spec.Groups_Count := L.Spec.Groups_Count + 1;
+      L.Spec.Groups (L.Spec.Groups_Count) := R.Value;
+   end Add_Group;
+
+   procedure Set_Kind (L : in out CLoader; Text : String; Loc : Natural) is
+   begin
+      if Text = "event_count" then
+         L.Spec.Typ := Correlation_Spec.Event_Count;
+      elsif Text = "value_count" then
+         L.Spec.Typ := Correlation_Spec.Value_Count;
+      elsif Text = "temporal" then
+         L.Spec.Typ := Correlation_Spec.Temporal;
+      elsif Text = "temporal_ordered" then
+         L.Spec.Typ := Correlation_Spec.Temporal_Ordered;
+      else
+         CFail (L, Load_Unsupported_Correlation, Loc);
+      end if;
+   end Set_Kind;
+
+   function Is_Comparator (Key : String) return Boolean is
+     (Key = "gt" or else Key = "gte" or else Key = "lt"
+      or else Key = "lte" or else Key = "eq" or else Key = "neq");
+
+   function Cmp_Of (Key : String) return Correlation_Spec.Compare is
+   begin
+      if Key = "gt" then
+         return Threshold.Cmp_GT;
+      elsif Key = "gte" then
+         return Threshold.Cmp_GTE;
+      elsif Key = "lt" then
+         return Threshold.Cmp_LT;
+      elsif Key = "lte" then
+         return Threshold.Cmp_LTE;
+      elsif Key = "eq" then
+         return Threshold.Cmp_EQ;
+      else
+         return Threshold.Cmp_NEQ;
+      end if;
+   end Cmp_Of;
+
+   procedure Handle_Correlation_Scalar
+     (L : in out CLoader; Key : String; Text : String; Loc : Natural)
+   is
+   begin
+      if Key = "type" then
+         if L.Seen_Type then
+            CFail (L, Load_Bad_Correlation, Loc);
+            return;
+         end if;
+         Set_Kind (L, Text, Loc);
+         L.Seen_Type := L.Error = Load_Ok;
+      elsif Key = "timespan" then
+         if L.Seen_Timespan then
+            CFail (L, Load_Bad_Correlation, Loc);
+            return;
+         end if;
+         declare
+            T  : Natural;
+            Ok : Boolean;
+         begin
+            Parse_Timeframe (Text, T, Ok);
+            if not Ok then
+               CFail (L, Load_Bad_Correlation, Loc);
+               return;
+            end if;
+            L.Spec.Timespan := T;
+            L.Seen_Timespan := True;
+         end;
+      elsif Key = "rules" or else Key = "group-by"
+        or else Key = "condition"
+      then
+         CFail (L, Load_Bad_Correlation, Loc);
+      else
+         CFail (L, Load_Unsupported_Correlation, Loc);
+      end if;
+   end Handle_Correlation_Scalar;
+
+   procedure Handle_Condition_Scalar
+     (L : in out CLoader; Key : String; Text : String; Loc : Natural)
+   is
+   begin
+      if Key = "field" then
+         if L.Seen_Field then
+            CFail (L, Load_Bad_Correlation, Loc);
+            return;
+         end if;
+         declare
+            R : constant Correlation_Spec.Text_Result :=
+              Correlation_Spec.To_Text (Text);
+         begin
+            if not R.Ok then
+               CFail (L, Load_Too_Long, Loc);
+               return;
+            end if;
+            L.Spec.Field := R.Value;
+            L.Seen_Field := True;
+         end;
+      elsif Is_Comparator (Key) then
+         if L.Seen_Cmp then
+            CFail (L, Load_Bad_Correlation, Loc);
+            return;
+         end if;
+         declare
+            V  : Natural;
+            Ok : Boolean;
+         begin
+            Parse_Natural_Text (Text, V, Ok);
+            if not Ok then
+               CFail (L, Load_Bad_Correlation, Loc);
+               return;
+            end if;
+            L.Spec.Cmp := Cmp_Of (Key);
+            L.Spec.Threshold := V;
+            L.Seen_Cmp := True;
+         end;
+      else
+         CFail (L, Load_Unsupported_Correlation, Loc);
+      end if;
+   end Handle_Condition_Scalar;
+
+   procedure Handle_Scalar
+     (L : in out CLoader; Text : String; Loc : Natural)
+   is
+   begin
+      if L.Depth = 0 then
+         CFail (L, Load_Bad_Correlation, Loc);
+         return;
+      end if;
+      declare
+         Kind    : constant CFrame_Kind := L.Frames (L.Depth).Kind;
+         Key     : constant String := Key_Of (L.Frames (L.Depth));
+         Expects : constant Boolean := L.Frames (L.Depth).Expects_Key;
+      begin
+         if Kind = CF_Skip then
+            return;
+         elsif Kind = CF_Rules then
+            Add_Rule (L, Text, Loc);
+            return;
+         elsif Kind = CF_Groups then
+            Add_Group (L, Text, Loc);
+            return;
+         elsif Expects then
+            Set_Key (L, Text, Loc);
+            return;
+         end if;
+         if Kind = CF_Root then
+            if Key = "correlation" then
+               CFail (L, Load_Bad_Correlation, Loc);
+            end if;
+         elsif Kind = CF_Correlation then
+            Handle_Correlation_Scalar (L, Key, Text, Loc);
+         elsif Kind = CF_Condition then
+            Handle_Condition_Scalar (L, Key, Text, Loc);
+         end if;
+         if L.Error = Load_Ok then
+            L.Frames (L.Depth).Expects_Key := True;
+         end if;
+      end;
+   end Handle_Scalar;
+
+   procedure Handle_Mapping_Start (L : in out CLoader; Loc : Natural) is
+   begin
+      if L.Depth = 0 then
+         CFail (L, Load_Bad_Correlation, Loc);
+         return;
+      end if;
+      declare
+         Kind    : constant CFrame_Kind := L.Frames (L.Depth).Kind;
+         Key     : constant String := Key_Of (L.Frames (L.Depth));
+         Expects : constant Boolean := L.Frames (L.Depth).Expects_Key;
+      begin
+         if Kind = CF_Skip then
+            L.Frames (L.Depth).Skip_Nesting :=
+              L.Frames (L.Depth).Skip_Nesting + 1;
+            return;
+         elsif Kind = CF_Rules or else Kind = CF_Groups then
+            CFail (L, Load_Bad_Correlation, Loc);
+            return;
+         elsif Expects then
+            if Kind = CF_Root then
+               --  The document-level mapping; the root frame already
+               --  represents it, so keys follow immediately.
+               return;
+            end if;
+            CFail (L, Load_Bad_Correlation, Loc);
+            return;
+         end if;
+         L.Frames (L.Depth).Expects_Key := True;
+         if Kind = CF_Root then
+            if Key = "correlation" then
+               if L.Seen_Correlation then
+                  CFail (L, Load_Bad_Correlation, Loc);
+                  return;
+               end if;
+               L.Seen_Correlation := True;
+               Push (L, CF_Correlation, Loc);
+            else
+               Push (L, CF_Skip, Loc);
+               if L.Error = Load_Ok then
+                  L.Frames (L.Depth).Skip_Nesting := 1;
+               end if;
+            end if;
+         elsif Kind = CF_Correlation then
+            if Key = "condition" then
+               if L.Seen_Condition then
+                  CFail (L, Load_Bad_Correlation, Loc);
+                  return;
+               end if;
+               L.Seen_Condition := True;
+               Push (L, CF_Condition, Loc);
+            else
+               CFail (L, Load_Unsupported_Correlation, Loc);
+            end if;
+         else
+            CFail (L, Load_Bad_Correlation, Loc);
+         end if;
+      end;
+   end Handle_Mapping_Start;
+
+   procedure Handle_Sequence_Start (L : in out CLoader; Loc : Natural) is
+   begin
+      if L.Depth = 0 then
+         CFail (L, Load_Bad_Correlation, Loc);
+         return;
+      end if;
+      declare
+         Kind    : constant CFrame_Kind := L.Frames (L.Depth).Kind;
+         Key     : constant String := Key_Of (L.Frames (L.Depth));
+         Expects : constant Boolean := L.Frames (L.Depth).Expects_Key;
+      begin
+         if Kind = CF_Skip then
+            L.Frames (L.Depth).Skip_Nesting :=
+              L.Frames (L.Depth).Skip_Nesting + 1;
+            return;
+         elsif Kind = CF_Rules or else Kind = CF_Groups then
+            CFail (L, Load_Bad_Correlation, Loc);
+            return;
+         elsif Expects then
+            CFail (L, Load_Bad_Correlation, Loc);
+            return;
+         end if;
+         L.Frames (L.Depth).Expects_Key := True;
+         if Kind = CF_Root then
+            if Key = "correlation" then
+               CFail (L, Load_Bad_Correlation, Loc);
+               return;
+            end if;
+            Push (L, CF_Skip, Loc);
+            if L.Error = Load_Ok then
+               L.Frames (L.Depth).Skip_Nesting := 1;
+            end if;
+         elsif Kind = CF_Correlation then
+            if Key = "rules" then
+               if L.Seen_Rules then
+                  CFail (L, Load_Bad_Correlation, Loc);
+                  return;
+               end if;
+               L.Seen_Rules := True;
+               Push (L, CF_Rules, Loc);
+            elsif Key = "group-by" then
+               if L.Seen_Groups then
+                  CFail (L, Load_Bad_Correlation, Loc);
+                  return;
+               end if;
+               L.Seen_Groups := True;
+               Push (L, CF_Groups, Loc);
+            elsif Key = "condition" then
+               CFail (L, Load_Bad_Correlation, Loc);
+            else
+               CFail (L, Load_Unsupported_Correlation, Loc);
+            end if;
+         elsif Kind = CF_Condition then
+            CFail (L, Load_Unsupported_Correlation, Loc);
+         else
+            CFail (L, Load_Bad_Correlation, Loc);
+         end if;
+      end;
+   end Handle_Sequence_Start;
+
+   procedure Handle_Collection_End
+     (L : in out CLoader; Is_Mapping : Boolean; Loc : Natural)
+   is
+   begin
+      if L.Depth = 0 then
+         CFail (L, Load_Bad_Correlation, Loc);
+         return;
+      end if;
+      declare
+         Kind : constant CFrame_Kind := L.Frames (L.Depth).Kind;
+         Nest : constant Natural := L.Frames (L.Depth).Skip_Nesting;
+      begin
+         if Kind = CF_Skip then
+            if Nest <= 1 then
+               Pop (L, Loc);
+            else
+               L.Frames (L.Depth).Skip_Nesting := Nest - 1;
+            end if;
+            return;
+         end if;
+         if Is_Mapping then
+            if Kind = CF_Rules or else Kind = CF_Groups then
+               CFail (L, Load_Bad_Correlation, Loc);
+               return;
+            end if;
+         else
+            if Kind /= CF_Rules and then Kind /= CF_Groups then
+               CFail (L, Load_Bad_Correlation, Loc);
+               return;
+            end if;
+         end if;
+         Pop (L, Loc);
+      end;
+   end Handle_Collection_End;
+
+   procedure Load_Correlation
+     (YAML_Text : String;
+      Spec      : out Correlation_Spec.Spec;
+      Error     : out Load_Error;
+      Detail    : out Natural)
+   is
+      P  : Instance;
+      L  : CLoader;
+      Ev : Yaml.Event;
+   begin
+      Spec := Correlation_Spec.Empty_Spec;
+      P.Set_Input (YAML_Text);
+      Push (L, CF_Root, 0);
+      loop
+         begin
+            Ev := P.Next;
+         exception
+            when Yaml.Lexer_Error | Yaml.Parser_Error =>
+               CFail (L, Load_YAML_Error,
+                      Natural (P.Current_Lexer_Token_Start.Index));
+               exit;
+         end;
+         case Ev.Kind is
+            when Yaml.Stream_End =>
+               exit;
+            when Yaml.Stream_Start | Yaml.Document_Start
+               | Yaml.Annotation_Start | Yaml.Annotation_End =>
+               null;
+            when Yaml.Document_End =>
+               exit;
+            when Yaml.Alias =>
+               CFail (L, Load_YAML_Error,
+                      Natural (Ev.Start_Position.Index));
+               exit;
+            when Yaml.Scalar =>
+               Handle_Scalar
+                 (L, Ev.Content.Value.Data.all,
+                  Natural (Ev.Start_Position.Index));
+            when Yaml.Mapping_Start =>
+               Handle_Mapping_Start
+                 (L, Natural (Ev.Start_Position.Index));
+            when Yaml.Mapping_End =>
+               Handle_Collection_End
+                 (L, True, Natural (Ev.Start_Position.Index));
+            when Yaml.Sequence_Start =>
+               Handle_Sequence_Start
+                 (L, Natural (Ev.Start_Position.Index));
+            when Yaml.Sequence_End =>
+               Handle_Collection_End
+                 (L, False, Natural (Ev.Start_Position.Index));
+         end case;
+         exit when L.Error /= Load_Ok;
+      end loop;
+
+      if L.Error = Load_Ok then
+         if not L.Seen_Correlation then
+            CFail (L, Load_Empty_Correlation, 0);
+         elsif not L.Seen_Type
+           or else not L.Seen_Rules or else L.Spec.Rule_Count = 0
+           or else not L.Seen_Groups or else L.Spec.Groups_Count = 0
+           or else not L.Seen_Timespan or else L.Spec.Timespan = 0
+         then
+            CFail (L, Load_Bad_Correlation, 0);
+         elsif L.Spec.Typ = Correlation_Spec.Event_Count
+           or else L.Spec.Typ = Correlation_Spec.Value_Count
+         then
+            if not L.Seen_Condition or else not L.Seen_Cmp then
+               CFail (L, Load_Bad_Correlation, 0);
+            elsif L.Spec.Typ = Correlation_Spec.Value_Count
+              and then (not L.Seen_Field
+                        or else L.Spec.Field.Length = 0)
+            then
+               CFail (L, Load_Bad_Correlation, 0);
+            elsif L.Spec.Typ = Correlation_Spec.Event_Count
+              and then L.Seen_Field
+            then
+               CFail (L, Load_Bad_Correlation, 0);
+            end if;
+         else
+            if L.Seen_Condition or else L.Seen_Field then
+               CFail (L, Load_Unsupported_Correlation, 0);
+            end if;
+         end if;
+      end if;
+
+      if L.Error = Load_Ok then
+         Spec := L.Spec;
+      else
+         Spec := Correlation_Spec.Empty_Spec;
+      end if;
+      Error := L.Error;
+      Detail := L.Detail;
+   exception
+      when others =>
+         Spec := Correlation_Spec.Empty_Spec;
+         Error := Load_Internal;
+         Detail := 0;
+   end Load_Correlation;
 
 end Sigma_Verdict.Boundary;

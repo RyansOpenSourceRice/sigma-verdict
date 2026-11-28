@@ -53,7 +53,7 @@ constructors + matching, boundary maps failures to `Load_Bad_Value`);
 host bits mask leniently (formal spec silent, documented divergence
 from pySigma strictness); `::`-compression, embedded IPv4 and bare-IP
 full prefixes supported; v4 sides compare in IPv6 space as
-`::ffff:0:0/96`. `neq` stays out of scope.
+`::ffff:0:0/96`. Detection `neq` stays out of scope (correlation `neq` lands in P5).
 
 ## P3a — Wildcards + `re` subset (as built)
 Unescaped `*`/`?` in a plain value already mean wildcard in Sigma,
@@ -112,8 +112,14 @@ chronological order for the ordered case.
 As built (P5d): `Sigma_Verdict.Group_Keys` is a caller-owned,
 append-only bounded key-to-slot table (`Find`/`Find_Or_Create`);
 callers keep their windows in the parallel slots.
-Remaining: correlation-rule YAML loading and rule-reference
-resolution. Stateless `Evaluate` is untouched.
+As built (P5e): `Sigma_Verdict.Correlation_Spec` +
+`Boundary.Load_Correlation` parse the four 2.x correlation types and
+all six comparators; `Resolve` maps rule references to a caller-owned
+name/id catalog. `aliases`, multi-field `value_count` and the
+`value_sum`/`value_avg`/`value_percentile` types are refused
+explicitly. Stateless `Evaluate` is untouched.
+P5 is complete for the four roadmap types; the remaining correlation
+surface is explicitly out of scope rather than silently accepted.
 
 ## P6 — Validation hardening + corpus
 Loader-side schema checks (required `title`/`logsource`/`detection`,

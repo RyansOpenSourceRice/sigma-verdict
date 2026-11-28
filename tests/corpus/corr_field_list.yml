@@ -1,0 +1,13 @@
+title: Multi-field value_count is not P5
+correlation:
+  type: value_count
+  rules:
+    - rule_a
+  group-by:
+    - User
+  timespan: 5m
+  condition:
+    field:
+      - User
+      - Host
+    gt: 10

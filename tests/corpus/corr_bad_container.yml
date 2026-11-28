@@ -1,0 +1,3 @@
+title: Correlation must be a mapping
+correlation:
+  - type: event_count
