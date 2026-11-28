@@ -1,0 +1,8 @@
+title: Distinct-count aggregation is out of P4b subset
+logsource:
+  product: windows
+  service: security
+detection:
+  sel_a:
+    EventID: 4728
+  condition: sel_a | count(User) > 5

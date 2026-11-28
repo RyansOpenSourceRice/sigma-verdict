@@ -421,6 +421,18 @@ package Sigma_Verdict.Engine with SPARK_Mode is
    type Node_Kind is
      (N_Ref, N_Not, N_And, N_Or, N_One_Of, N_All_Of, N_Near, N_Count);
 
+   --  Legacy aggregation (Sigma v1 `count()`), obsolete in the 2.x
+   --  rules spec but still present in older rules.  The loader keeps
+   --  the full shape (base condition, optional group-by fields,
+   --  comparator and threshold); evaluation stays fail-closed until
+   --  the P5 state model can count across events.
+   type Agg_Compare is (Agg_GT, Agg_GTE, Agg_LT, Agg_LTE, Agg_EQ);
+
+   Max_Group_Fields : constant := 4;
+   subtype Group_Field_Count is Natural range 0 .. Max_Group_Fields;
+   type Group_Field_Array is
+     array (1 .. Max_Group_Fields) of Field_Name;
+
    type Condition_Node (Kind : Node_Kind := N_Ref) is record
       case Kind is
          when N_Ref =>
@@ -433,8 +445,11 @@ package Sigma_Verdict.Engine with SPARK_Mode is
          when N_One_Of | N_All_Of =>
             Prefix : Field_Name;
          when N_Count =>
-            Count_Sel : Positive := 1;
-            Threshold : Natural := 0;
+            Base        : Positive := 1;
+            Compare     : Agg_Compare := Agg_GT;
+            Threshold   : Natural := 0;
+            Group_Count : Group_Field_Count := 0;
+            Groups      : Group_Field_Array := [others => <>];
       end case;
    end record;
 

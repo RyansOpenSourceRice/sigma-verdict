@@ -72,8 +72,11 @@ YAML text --[boundary, SPARK off]--> Compiled_Rule --[core, SPARK Silver]--> Eva
   stay inside a default 8 MB stack. Deployments that shrink
   capacities must keep `Max_View_Length >= 2 * Max_Value_Length + 2`
   or wide derivations fail with `Load_Too_Long`.
-- Condition tree (`Compiled_Rule.Nodes`) answers `1 of`/`all of`;
-  `near`/`count` reserved as explicit errors.
+- Condition tree (`Compiled_Rule.Nodes`) answers `1 of`/`all of`,
+  parentheses and `them`; legacy `count()` parses into `N_Count`
+  (base, group fields, comparator, threshold) but evaluates
+  fail-closed until the P5 state model; `near` stays an explicit
+  error.
 - Recursion in `Eval_Node` carries fuel (`Max_Condition_Nodes`) so a
   cyclic node graph fails closed instead of overflowing the stack.
 - No `use` clauses across package boundaries in spec files; explicit

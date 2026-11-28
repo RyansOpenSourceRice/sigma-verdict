@@ -1,0 +1,8 @@
+title: Legacy aggregation missing comparator
+logsource:
+  product: windows
+  service: security
+detection:
+  sel_a:
+    EventID: 4728
+  condition: sel_a | count() by User
