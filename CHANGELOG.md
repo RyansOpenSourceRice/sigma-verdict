@@ -10,10 +10,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   `Sigma_Verdict.Threshold`, `Sigma_Verdict.Correlation`
   (caller-owned event-count window), `Sigma_Verdict.Value_Window`
   (distinct values in the same window), `Sigma_Verdict.Temporal_Window`
-  (`temporal`/`temporal_ordered` over `(tick, rule)` observations) and
+  (`temporal`/`temporal_ordered` over `(tick, rule)` observations),
+  `Sigma_Verdict.Group_Keys` (bounded key-to-slot table) and
   `Sigma_Verdict.Boundary.Parse_Timeframe` (`30s`, `5m`, `1h`, `1d`,
-  `2w` to seconds). Correlation-rule loading, group keys and
-  rule-reference resolution remain P5 follow-ups.
+  `2w` to seconds). Correlation-rule loading and rule-reference
+  resolution remain P5 follow-ups.
 - Condition grammar (P4a): parentheses (including adjacent to
   identifiers), `1 of them` / `all of them`, and `1 of *` / `all of *`.
   `not` now binds a parenthesized group; name-prefix selectors keep

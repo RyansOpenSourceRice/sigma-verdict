@@ -72,4 +72,7 @@ package Sigma_Verdict.Limits with SPARK_Mode is
    --  Distinct rule/event types in a temporal correlation (P5).
    Default_Correlation_Rules : constant := 16;
 
+   --  Concurrent group keys tracked by a correlation caller (P5).
+   Default_Correlation_Groups : constant := 64;
+
 end Sigma_Verdict.Limits;

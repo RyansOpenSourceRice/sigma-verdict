@@ -7,9 +7,9 @@ An independent Sigma rule evaluator written in the Ada programming language — 
 > spec `re` subset, `fieldref`/`expand`, and parenthesized conditions
 > with `1 of them`/`all of them`. Legacy `count()` aggregation parses
 > but fails closed until the P5 state model; the P5 event-count,
-> value-count and temporal windows plus the timeframe parser are in
-> place, while correlation-rule loading, group keys and rule-reference
-> resolution remain. `near` stays fail-closed.
+> value-count and temporal windows, group-key table and timeframe
+> parser are in place, while correlation-rule loading and
+> rule-reference resolution remain. `near` stays fail-closed.
 
 ## Layout
 

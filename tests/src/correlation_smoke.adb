@@ -1,6 +1,7 @@
 with Ada.Text_IO;
 with Sigma_Verdict.Boundary;
 with Sigma_Verdict.Correlation;
+with Sigma_Verdict.Group_Keys;
 with Sigma_Verdict.Threshold;
 with Sigma_Verdict.Temporal_Window;
 with Sigma_Verdict.Time;
@@ -14,6 +15,8 @@ procedure Correlation_Smoke is
      (Max_Events => 4, Max_Value_Length => 8);
    package Temporal is new Sigma_Verdict.Temporal_Window
      (Max_Events => 4, Max_Rules => 3);
+   package Groups is new Sigma_Verdict.Group_Keys
+     (Max_Groups => 2, Max_Key_Length => 8);
    use Corr;
    use Sigma_Verdict.Threshold;
    use type Sigma_Verdict.Time.Tick;
@@ -183,4 +186,34 @@ begin
       Check (Temporal.All_Seen (TW, 100, 10, Req), "temporal clear");
    end;
    Ada.Text_IO.Put_Line ("temporal window: seen/ordered checks passed");
+
+   declare
+      GT   : Groups.Table;
+      K1   : constant Groups.Key_Text := Groups.To_Key ("user1").Value;
+      K2   : constant Groups.Key_Text := Groups.To_Key ("user2").Value;
+      K3   : constant Groups.Key_Text := Groups.To_Key ("user3").Value;
+      Slot : Natural;
+      Ok   : Boolean;
+   begin
+      Check (Groups.To_Key ("toolongkey").Ok = False,
+             "group key capacity");
+      GT := Groups.Empty_Table;
+      Check (Groups.Find (GT, K1) = 0, "group absent");
+      Groups.Find_Or_Create (GT, K1, Slot, Ok);
+      Check (Ok and then Slot = 1, "group create first");
+      Check (Groups.Find (GT, K1) = 1, "group find first");
+      Groups.Find_Or_Create (GT, K2, Slot, Ok);
+      Check (Ok and then Slot = 2, "group create second");
+      Groups.Find_Or_Create (GT, K1, Slot, Ok);
+      Check (Ok and then Slot = 1 and then GT.Count = 2,
+             "group reuse");
+      Groups.Find_Or_Create (GT, K3, Slot, Ok);
+      Check (not Ok and then Slot = 0 and then GT.Count = 2,
+             "group full");
+
+      Groups.Clear (GT);
+      Check (GT.Count = 0 and then Groups.Find (GT, K1) = 0,
+             "group clear");
+   end;
+   Ada.Text_IO.Put_Line ("group keys: find/create checks passed");
 end Correlation_Smoke;

@@ -9,6 +9,7 @@
 
 with Sigma_Verdict.Correlation;
 with Sigma_Verdict.Engine;
+with Sigma_Verdict.Group_Keys;
 with Sigma_Verdict.Limits;
 with Sigma_Verdict.Temporal_Window;
 with Sigma_Verdict.Value_Window;
@@ -41,5 +42,9 @@ package Sigma_Verdict.Defaults with SPARK_Mode is
    package Temporal_Window is new Sigma_Verdict.Temporal_Window
      (Max_Events => Limits.Default_Correlation_Events,
       Max_Rules  => Limits.Default_Correlation_Rules);
+
+   package Group_Keys is new Sigma_Verdict.Group_Keys
+     (Max_Groups     => Limits.Default_Correlation_Groups,
+      Max_Key_Length => Limits.Default_Correlation_Value_Length);
 
 end Sigma_Verdict.Defaults;

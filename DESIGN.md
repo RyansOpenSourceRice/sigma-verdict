@@ -83,10 +83,11 @@ YAML text --[boundary, SPARK off]--> Compiled_Rule --[core, SPARK Silver]--> Eva
   distinct values; `Sigma_Verdict.Temporal_Window` keeps
   `(tick, rule)` pairs and answers `temporal` (`All_Seen`) and
   `temporal_ordered` (`Ordered`, walking the ring in chronological
-  order). They share `Sigma_Verdict.Time` and
+  order); `Sigma_Verdict.Group_Keys` maps bounded group keys to
+  caller-owned slots. They share `Sigma_Verdict.Time` and
   `Sigma_Verdict.Threshold`. The boundary maps Sigma timeframes
-  (`s`/`m`/`h`/`d`/`w`) to seconds; correlation-rule YAML loading,
-  group-key management and rule-reference resolution are follow-ups.
+  (`s`/`m`/`h`/`d`/`w`) to seconds; correlation-rule YAML loading and
+  rule-reference resolution are follow-ups.
 - Recursion in `Eval_Node` carries fuel (`Max_Condition_Nodes`) so a
   cyclic node graph fails closed instead of overflowing the stack.
 - No `use` clauses across package boundaries in spec files; explicit
