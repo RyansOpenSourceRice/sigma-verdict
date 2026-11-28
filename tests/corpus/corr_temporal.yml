@@ -1,0 +1,10 @@
+title: Recon commands
+id: 0e95725d-7320-415d-80f7-004da920fc13
+correlation:
+  type: temporal
+  rules:
+    - rule_a
+    - rule_b
+  group-by:
+    - User
+  timespan: 5m

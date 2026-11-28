@@ -1,0 +1,12 @@
+title: Many failed logins
+id: 0e95725d-7320-415d-80f7-004da920fc11
+correlation:
+  type: event_count
+  rules:
+    - rule_a
+    - rule_b
+  group-by:
+    - ComputerName
+  timespan: 5m
+  condition:
+    gte: 100

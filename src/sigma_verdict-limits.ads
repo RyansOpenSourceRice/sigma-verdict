@@ -75,4 +75,10 @@ package Sigma_Verdict.Limits with SPARK_Mode is
    --  Concurrent group keys tracked by a correlation caller (P5).
    Default_Correlation_Groups : constant := 64;
 
+   --  Group-by fields in one correlation rule (P5).
+   Default_Correlation_Group_Fields : constant := 8;
+
+   --  Identifiers in a caller-supplied rule-reference catalog (P5).
+   Default_Correlation_Catalog : constant := 64;
+
 end Sigma_Verdict.Limits;

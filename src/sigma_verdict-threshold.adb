@@ -18,6 +18,8 @@ package body Sigma_Verdict.Threshold with SPARK_Mode is
             return Value <= Limit;
          when Cmp_EQ =>
             return Value = Limit;
+         when Cmp_NEQ =>
+            return Value /= Limit;
       end case;
    end Holds;
 

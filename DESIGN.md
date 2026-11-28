@@ -86,8 +86,12 @@ YAML text --[boundary, SPARK off]--> Compiled_Rule --[core, SPARK Silver]--> Eva
   order); `Sigma_Verdict.Group_Keys` maps bounded group keys to
   caller-owned slots. They share `Sigma_Verdict.Time` and
   `Sigma_Verdict.Threshold`. The boundary maps Sigma timeframes
-  (`s`/`m`/`h`/`d`/`w`) to seconds; correlation-rule YAML loading and
-  rule-reference resolution are follow-ups.
+  (`s`/`m`/`h`/`d`/`w`) to seconds and `Load_Correlation` parses the
+  four 2.x correlation types into `Correlation_Spec.Spec`;
+  `Correlation_Spec.Resolve` maps the rule references to a
+  caller-owned name/id catalog. `aliases`, multi-field `value_count`
+  and `value_sum`/`value_avg`/`value_percentile` are refused rather
+  than approximated.
 - Recursion in `Eval_Node` carries fuel (`Max_Condition_Nodes`) so a
   cyclic node graph fails closed instead of overflowing the stack.
 - No `use` clauses across package boundaries in spec files; explicit
@@ -150,6 +154,7 @@ runs flow then Silver with a timestamped log, a memory-sample log,
 
 ## Non-goals
 `near`, legacy aggregation evaluation (parsed but deferred to the P5
-state model), correlation-rule YAML loading, multi-document streams,
+state model), correlation `aliases`/multi-field `value_count`/
+`value_sum`/`value_avg`/`value_percentile`, multi-document streams,
 non-UTF-8 input handling beyond adayaml, graduating `Sigma_Verdict.IP`
 to a standalone Alire crate (explicit future, shaped for by the seam).

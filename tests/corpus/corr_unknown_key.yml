@@ -1,0 +1,13 @@
+title: Aliases are not P5
+correlation:
+  type: event_count
+  rules:
+    - rule_a
+  group-by:
+    - User
+  timespan: 5m
+  condition:
+    gt: 10
+  aliases:
+    user:
+      - User

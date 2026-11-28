@@ -5,7 +5,7 @@
 
 package Sigma_Verdict.Threshold with SPARK_Mode is
 
-   type Kind is (Cmp_GT, Cmp_GTE, Cmp_LT, Cmp_LTE, Cmp_EQ);
+   type Kind is (Cmp_GT, Cmp_GTE, Cmp_LT, Cmp_LTE, Cmp_EQ, Cmp_NEQ);
 
    function Holds (C : Kind; Value : Natural; Limit : Natural)
       return Boolean;

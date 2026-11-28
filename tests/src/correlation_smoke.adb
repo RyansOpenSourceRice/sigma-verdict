@@ -1,6 +1,7 @@
 with Ada.Text_IO;
 with Sigma_Verdict.Boundary;
 with Sigma_Verdict.Correlation;
+with Sigma_Verdict.Correlation_Spec;
 with Sigma_Verdict.Group_Keys;
 with Sigma_Verdict.Threshold;
 with Sigma_Verdict.Temporal_Window;
@@ -18,10 +19,13 @@ procedure Correlation_Smoke is
    package Groups is new Sigma_Verdict.Group_Keys
      (Max_Groups => 2, Max_Key_Length => 8);
    use Corr;
+   use Sigma_Verdict.Boundary;
    use Sigma_Verdict.Threshold;
    use type Sigma_Verdict.Time.Tick;
+   use type Sigma_Verdict.Correlation_Spec.Kind;
 
    W : Window;
+   CSpec : Sigma_Verdict.Correlation_Spec.Spec;
 
    procedure Check (Cond : Boolean; Name : String) is
    begin
@@ -37,6 +41,38 @@ procedure Correlation_Smoke is
       Sigma_Verdict.Boundary.Parse_Timeframe (Text, T, Ok);
       Check (Ok and then T = Want, "timeframe " & Text);
    end Expect_Time;
+
+   procedure Load_Corr
+     (Path : String; Want : Load_Error := Load_Ok)
+   is
+      F      : Ada.Text_IO.File_Type;
+      Text   : String (1 .. 4096);
+      Last   : Natural := 0;
+      Error  : Load_Error;
+      Detail : Natural;
+   begin
+      Ada.Text_IO.Open (F, Ada.Text_IO.In_File, Path);
+      while not Ada.Text_IO.End_Of_File (F) loop
+         declare
+            Line : constant String := Ada.Text_IO.Get_Line (F);
+         begin
+            exit when Last + Line'Length + 1 > Text'Last;
+            Text (Last + 1 .. Last + Line'Length) := Line;
+            Last := Last + Line'Length;
+            Text (Last + 1) := ASCII.LF;
+            Last := Last + 1;
+         end;
+      end loop;
+      Ada.Text_IO.Close (F);
+      Sigma_Verdict.Boundary.Load_Correlation
+        (Text (1 .. Last), CSpec, Error, Detail);
+      if Error /= Want then
+         Ada.Text_IO.Put_Line
+           ("UNEXPECTED CORRELATION LOAD: " & Load_Error'Image (Error) &
+            " at" & Natural'Image (Detail));
+         raise Program_Error with "correlation load failed: " & Path;
+      end if;
+   end Load_Corr;
 
    procedure Expect_Bad_Time (Text : String) is
       T  : Natural;
@@ -216,4 +252,74 @@ begin
              "group clear");
    end;
    Ada.Text_IO.Put_Line ("group keys: find/create checks passed");
+
+   Load_Corr ("tests/corpus/corr_event_count.yml");
+   Check (CSpec.Typ = Sigma_Verdict.Correlation_Spec.Event_Count,
+          "event_count type");
+   Check (CSpec.Rule_Count = 2 and then CSpec.Groups_Count = 1,
+          "event_count lists");
+   Check (CSpec.Timespan = 300, "event_count timespan");
+   Check (CSpec.Cmp = Cmp_GTE and then CSpec.Threshold = 100,
+          "event_count condition");
+
+   Load_Corr ("tests/corpus/corr_neq.yml");
+   Check (CSpec.Cmp = Cmp_NEQ and then CSpec.Threshold = 5,
+          "event_count neq condition");
+
+   Load_Corr ("tests/corpus/corr_value_count.yml");
+   Check (CSpec.Typ = Sigma_Verdict.Correlation_Spec.Value_Count,
+          "value_count type");
+   Check (CSpec.Rule_Count = 1 and then CSpec.Groups_Count = 2,
+          "value_count lists");
+   Check (CSpec.Timespan = 86_400, "value_count timespan");
+   Check (CSpec.Cmp = Cmp_GT and then CSpec.Threshold = 10,
+          "value_count condition");
+   Check (Sigma_Verdict.Correlation_Spec.Same
+            (CSpec.Field, Sigma_Verdict.Correlation_Spec.To_Text
+              ("User").Value),
+          "value_count field");
+
+   Load_Corr ("tests/corpus/corr_temporal.yml");
+   Check (CSpec.Typ = Sigma_Verdict.Correlation_Spec.Temporal,
+          "temporal type");
+   Check (CSpec.Rule_Count = 2 and then CSpec.Groups_Count = 1,
+          "temporal lists");
+
+   Load_Corr ("tests/corpus/corr_temporal_ordered.yml");
+   Check (CSpec.Typ = Sigma_Verdict.Correlation_Spec.Temporal_Ordered,
+          "temporal_ordered type");
+
+   Load_Corr ("tests/corpus/corr_bad_type.yml",
+              Load_Unsupported_Correlation);
+   Load_Corr ("tests/corpus/corr_missing_group.yml",
+              Load_Bad_Correlation);
+   Load_Corr ("tests/corpus/corr_missing_timespan.yml",
+              Load_Bad_Correlation);
+   Load_Corr ("tests/corpus/corr_bad_condition.yml",
+              Load_Bad_Correlation);
+   Load_Corr ("tests/corpus/corr_field_list.yml",
+              Load_Unsupported_Correlation);
+   Load_Corr ("tests/corpus/corr_unknown_key.yml",
+              Load_Unsupported_Correlation);
+   Load_Corr ("tests/corpus/corr_bad_container.yml",
+              Load_Bad_Correlation);
+   Load_Corr ("tests/corpus/corr_no_correlation.yml",
+              Load_Empty_Correlation);
+   Ada.Text_IO.Put_Line ("correlation loader: spec/reject checks passed");
+
+   declare
+      Cat : Sigma_Verdict.Correlation_Spec.Catalog;
+      Res : Sigma_Verdict.Correlation_Spec.Resolution;
+   begin
+      Load_Corr ("tests/corpus/corr_event_count.yml");
+      Cat (1) := Sigma_Verdict.Correlation_Spec.To_Text ("rule_a").Value;
+      Cat (2) := Sigma_Verdict.Correlation_Spec.To_Text ("rule_b").Value;
+      Res := Sigma_Verdict.Correlation_Spec.Resolve (CSpec, 2, Cat);
+      Check (Res.Ok and then Res.Refs (1) = 1 and then Res.Refs (2) = 2,
+             "resolve both refs");
+      Res := Sigma_Verdict.Correlation_Spec.Resolve (CSpec, 1, Cat);
+      Check (not Res.Ok and then Res.Missing = 2,
+             "resolve missing ref");
+   end;
+   Ada.Text_IO.Put_Line ("rule refs: resolve checks passed");
 end Correlation_Smoke;

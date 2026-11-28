@@ -1,0 +1,10 @@
+title: Fail then success
+id: 0e95725d-7320-415d-80f7-004da920fc14
+correlation:
+  type: temporal_ordered
+  rules:
+    - rule_a
+    - rule_b
+  group-by:
+    - User
+  timespan: 1h

@@ -11,6 +11,7 @@
 --  Integer fields use Integer; magnitudes outside Integer'Range are
 --  rejected here, never wrapped in the core.
 
+with Sigma_Verdict.Correlation_Spec;
 with Sigma_Verdict.Defaults;
 
 package Sigma_Verdict.Boundary with SPARK_Mode => Off is
@@ -33,6 +34,10 @@ package Sigma_Verdict.Boundary with SPARK_Mode => Off is
          Load_Unsupported_Chain,
          Load_Unsupported_Pattern,
         Load_Empty_Rule,
+        Load_Unsupported_Correlation,
+        Load_Bad_Correlation,
+        Load_Empty_Correlation,
+        Load_Too_Many_Rules,
         Load_Internal);
 
    --  Parse one Sigma rule document (UTF-8 YAML text) into Compiled_Rule.
@@ -51,5 +56,17 @@ package Sigma_Verdict.Boundary with SPARK_Mode => Off is
    --  missing/unknown suffix, a non-digit, a zero span or overflow.
    procedure Parse_Timeframe
      (Text : String; Ticks : out Natural; Ok : out Boolean);
+
+   --  Parse a Sigma correlation document (`correlation:` section)
+   --  into a P5 specification. Rule references are kept as text;
+   --  callers resolve them with Correlation_Spec.Resolve against
+   --  their own name/id catalog. Multi-document streams, `aliases`,
+   --  `value_sum`/`value_avg`/`value_percentile` and multi-field
+   --  value_count are refused explicitly.
+   procedure Load_Correlation
+     (YAML_Text : String;
+      Spec      : out Correlation_Spec.Spec;
+      Error     : out Load_Error;
+      Detail    : out Natural);
 
 end Sigma_Verdict.Boundary;

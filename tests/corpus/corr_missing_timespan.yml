@@ -1,0 +1,9 @@
+title: Missing timespan
+correlation:
+  type: event_count
+  rules:
+    - rule_a
+  group-by:
+    - User
+  condition:
+    gt: 10
