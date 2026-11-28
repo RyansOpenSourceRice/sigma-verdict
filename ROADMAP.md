@@ -105,9 +105,12 @@ and `Sigma_Verdict.Threshold` hold the common types.
 As built (P5b): `Sigma_Verdict.Value_Window` stores bounded
 `(tick, value)` observations and counts distinct values in the same
 half-open window (`Distinct_In_Window`/`Matches`).
-Remaining: `temporal`, `temporal_ordered`, group-key management,
-correlation-rule YAML loading and rule-reference resolution.
-Stateless `Evaluate` is untouched.
+As built (P5c): `Sigma_Verdict.Temporal_Window` stores bounded
+`(tick, rule)` observations, `All_Seen` implements `temporal` and
+`Ordered` implements `temporal_ordered`; the ring is walked in
+chronological order for the ordered case.
+Remaining: group-key management, correlation-rule YAML loading and
+rule-reference resolution. Stateless `Evaluate` is untouched.
 
 ## P6 — Validation hardening + corpus
 Loader-side schema checks (required `title`/`logsource`/`detection`,

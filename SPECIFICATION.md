@@ -23,10 +23,13 @@
   `Sigma_Verdict.Correlation` (caller-owned event-count `Window`,
   `Observe`/`Clear`, `Count_In_Window`, `Matches`),
   `Sigma_Verdict.Value_Window` (bounded `(tick, value)` observations,
-  `Distinct_In_Window`, `Matches`) and
+  `Distinct_In_Window`, `Matches`),
+  `Sigma_Verdict.Temporal_Window` (bounded `(tick, rule)` observations,
+  `All_Seen` for `temporal`, `Ordered` for `temporal_ordered`) and
   `Sigma_Verdict.Boundary.Parse_Timeframe` (`s`/`m`/`h`/`d`/`w` to
   seconds). Correlation-rule YAML loading, group-key management and
-  `temporal*` remain P5 follow-ups; stateless `Evaluate` is unchanged.
+  rule-reference resolution remain P5 follow-ups; stateless `Evaluate`
+  is unchanged.
 - `Field_Name` carries `Dynamic_Predicate (Length <= Max_Field_Length)`:
   only constructor-built names are valid; out-of-range `Length` fails
   fast instead of producing unprovable slices.
@@ -64,7 +67,7 @@
 | Legacy aggregation `base \| count() [by F {, F}] cmp N` | loads to `N_Count`; `Evaluate` `Unsupported` | P5 evaluation |
 | Distinct `count(field)` | `Load_Unknown_Condition` (P4b subset) | — |
 | `near` | `Load_Unknown_Condition` (deferred, not opposed) | — |
-| Correlations: `event_count`/`value_count` windows + timeframe parsing | core windows / `Parse_Timeframe` evaluate | P5 loader, group keys, `temporal*` |
+| Correlations: `event_count`, `value_count`, `temporal`, `temporal_ordered` windows + timeframe parsing | core windows / `Parse_Timeframe` evaluate | P5 loader, group keys |
 | Correlation-rule YAML (`correlation:` section) | out of scope | P5 |
 
 ## Growing pattern subset (P3a transparency log)

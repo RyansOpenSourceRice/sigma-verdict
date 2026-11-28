@@ -80,12 +80,13 @@ YAML text --[boundary, SPARK off]--> Compiled_Rule --[core, SPARK Silver]--> Eva
 - Correlation windows (P5) live in separate generics:
   `Sigma_Verdict.Correlation` keeps monotonic ticks and counts events;
   `Sigma_Verdict.Value_Window` keeps `(tick, value)` pairs and counts
-  distinct values. Both expose `In_Window` over `(Now - span, Now]`
-  and `Holds`/`Matches` for the five comparison operators, sharing
-  `Sigma_Verdict.Time` and `Sigma_Verdict.Threshold`. The boundary
-  maps Sigma timeframes (`s`/`m`/`h`/`d`/`w`) to seconds;
-  correlation-rule YAML loading, group-key management and
-  temporal types are follow-ups.
+  distinct values; `Sigma_Verdict.Temporal_Window` keeps
+  `(tick, rule)` pairs and answers `temporal` (`All_Seen`) and
+  `temporal_ordered` (`Ordered`, walking the ring in chronological
+  order). They share `Sigma_Verdict.Time` and
+  `Sigma_Verdict.Threshold`. The boundary maps Sigma timeframes
+  (`s`/`m`/`h`/`d`/`w`) to seconds; correlation-rule YAML loading,
+  group-key management and rule-reference resolution are follow-ups.
 - Recursion in `Eval_Node` carries fuel (`Max_Condition_Nodes`) so a
   cyclic node graph fails closed instead of overflowing the stack.
 - No `use` clauses across package boundaries in spec files; explicit

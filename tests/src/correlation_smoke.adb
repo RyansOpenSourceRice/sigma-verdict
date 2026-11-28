@@ -2,6 +2,7 @@ with Ada.Text_IO;
 with Sigma_Verdict.Boundary;
 with Sigma_Verdict.Correlation;
 with Sigma_Verdict.Threshold;
+with Sigma_Verdict.Temporal_Window;
 with Sigma_Verdict.Time;
 with Sigma_Verdict.Value_Window;
 
@@ -11,6 +12,8 @@ procedure Correlation_Smoke is
    package Corr is new Sigma_Verdict.Correlation (Max_Events => 4);
    package Values is new Sigma_Verdict.Value_Window
      (Max_Events => 4, Max_Value_Length => 8);
+   package Temporal is new Sigma_Verdict.Temporal_Window
+     (Max_Events => 4, Max_Rules => 3);
    use Corr;
    use Sigma_Verdict.Threshold;
    use type Sigma_Verdict.Time.Tick;
@@ -128,4 +131,56 @@ begin
              "value clear");
    end;
    Ada.Text_IO.Put_Line ("value window: distinct/match checks passed");
+
+   declare
+      TW  : Temporal.Window;
+      Req : Temporal.Rule_Set;
+      Seq : Temporal.Rule_Array := [1, 2, 3];
+   begin
+      TW := Temporal.Empty_Window;
+      Req := [others => False];
+      Check (Temporal.All_Seen (TW, 100, 10, Req), "temporal empty set");
+      Check (Temporal.Ordered (TW, 100, 10, 0, Seq), "ordered empty");
+
+      Temporal.Observe (TW, 10, 1);
+      Temporal.Observe (TW, 20, 2);
+      Temporal.Observe (TW, 30, 3);
+      Temporal.Observe (TW, 40, 1);
+
+      Req (1) := True;
+      Req (2) := True;
+      Check (Temporal.All_Seen (TW, 40, 100, Req), "temporal 1+2");
+      Req (3) := True;
+      Check (Temporal.All_Seen (TW, 40, 100, Req), "temporal 1+2+3");
+      Req (1) := False;
+      Check (Temporal.All_Seen (TW, 40, 15, Req) = False,
+             "temporal 2+3 outside span");
+
+      Seq := [1, 2, 3];
+      Check (Temporal.Ordered (TW, 40, 100, 3, Seq), "ordered 1,2,3");
+      Check (Temporal.Ordered (TW, 40, 15, 3, Seq) = False,
+             "ordered outside span");
+      Seq := [1, 3, 2];
+      Check (Temporal.Ordered (TW, 40, 100, 3, Seq) = False,
+             "ordered 1,3,2");
+      Seq := [2, 1, 1];
+      Check (Temporal.Ordered (TW, 40, 100, 2, Seq), "ordered 2,1");
+
+      --  Ring wrap: 50 overwrites 10; logical order is 20, 30, 40, 50.
+      Temporal.Observe (TW, 50, 2);
+      Check (Temporal.Observation_At (TW, 1).Rule = 2, "wrap first");
+      Check (Temporal.Observation_At (TW, 4).Rule = 2, "wrap last");
+      Req := [others => True];
+      Check (Temporal.All_Seen (TW, 50, 100, Req), "wrap all seen");
+      Seq := [2, 3, 1];
+      Check (Temporal.Ordered (TW, 50, 100, 3, Seq), "wrap ordered 2,3,1");
+      Seq := [1, 2, 3];
+      Check (Temporal.Ordered (TW, 50, 100, 3, Seq) = False,
+             "wrap ordered 1,2,3");
+
+      Temporal.Clear (TW);
+      Req := [others => False];
+      Check (Temporal.All_Seen (TW, 100, 10, Req), "temporal clear");
+   end;
+   Ada.Text_IO.Put_Line ("temporal window: seen/ordered checks passed");
 end Correlation_Smoke;
