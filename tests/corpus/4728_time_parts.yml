@@ -1,0 +1,14 @@
+title: Timestamp component match test
+logsource:
+  product: windows
+  service: security
+detection:
+  sel_a:
+    Timestamp|year: 2024
+    Timestamp|month: 3
+    Timestamp|day: 4
+    Timestamp|week: 10
+  sel_b:
+    Timestamp|hour: 12
+    Timestamp|minute: 34
+  condition: sel_a and sel_b

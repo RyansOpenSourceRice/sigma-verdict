@@ -81,4 +81,10 @@ package Sigma_Verdict.Limits with SPARK_Mode is
    --  Identifiers in a caller-supplied rule-reference catalog (P5).
    Default_Correlation_Catalog : constant := 64;
 
+   --  Correlation field aliases (`aliases:`) per rule (P7).
+   Default_Correlation_Aliases : constant := 8;
+
+   --  YAML documents accepted by one stream load (P7).
+   Default_Correlation_Documents : constant := 32;
+
 end Sigma_Verdict.Limits;

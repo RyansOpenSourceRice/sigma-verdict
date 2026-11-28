@@ -188,8 +188,6 @@ begin
    Ada.Text_IO.Put_Line ("rejected: windash over-limit");
    Load_File ("tests/corpus/4728_wide_bad.yml", Load_Bad_Value);
    Ada.Text_IO.Put_Line ("rejected: wide non-ascii");
-   Load_File ("tests/corpus/4728_utf16le.yml", Load_Unknown_Modifier);
-   Ada.Text_IO.Put_Line ("rejected: non-canonical utf16le");
    Load_File ("tests/corpus/4728_intview.yml", Load_Bad_Value);
    Ada.Text_IO.Put_Line ("rejected: view over integer");
    Load_File ("tests/corpus/4728_b64offset_list.yml",
@@ -261,6 +259,16 @@ begin
    R := Evaluate (Rule, Event);
    Check (R.Error = Error_None and then not R.Matched,
           "utf16be e2e plain");
+
+   --  utf16le is a canonical token (wide is its alias).
+   Load_File ("tests/corpus/4728_utf16le.yml");
+   Set_Event (4728, "A" & Character'Val (0) & "B" & Character'Val (0));
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then R.Matched, "utf16le e2e");
+   Set_Event (4728, "AB");
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then not R.Matched,
+          "utf16le e2e plain");
 
    --  IPv4 CIDR: inside matches, outside and garbage do not.
    Load_File ("tests/corpus/4728_cidr4.yml");
@@ -558,35 +566,77 @@ begin
    Load_File ("tests/corpus/4728_paren_bad.yml", Load_Unknown_Condition);
    Load_File ("tests/corpus/4728_near.yml", Load_Unknown_Condition);
    Ada.Text_IO.Put_Line ("rejected: near condition");
-   Load_File ("tests/corpus/4728_neq.yml", Load_Unknown_Modifier);
-   Ada.Text_IO.Put_Line ("rejected: detection neq modifier");
+   --  neq is a standard 2.1 generic/numeric modifier.
+   Load_File ("tests/corpus/4728_neq.yml");
+   Set_Event (4738, "run hostname");
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then R.Matched, "neq e2e match");
+   Set_Event (4738, "whoami");
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then not R.Matched,
+          "neq e2e value equal");
+   Set_Event (4728, "run hostname");
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then not R.Matched,
+          "neq e2e id equal");
+
+   Load_File ("tests/corpus/4728_neq_list.yml");
+   Set_Event (4728, "ipconfig");
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then R.Matched, "neq list match");
+   Set_Event (4728, "hostname");
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then not R.Matched,
+          "neq list excluded");
+
+   Load_File ("tests/corpus/4728_fieldref_neq.yml");
+   Set_Event (4728, "cmd-a", Parent => "cmd-b");
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then R.Matched, "fieldref neq match");
+   Set_Event (4728, "cmd-a", Parent => "cmd-a");
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then not R.Matched,
+          "fieldref neq equal");
+
+   --  A timestamp part on a numeric field is a clean non-match at
+   --  runtime (the loader cannot know event types).
+   Load_File ("tests/corpus/4728_time_bad.yml");
+   Set_Event (4728, "x");
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then not R.Matched,
+          "time part type mismatch");
+
+   --  Timestamp parts extract calendar components from ISO text.
+   Load_File ("tests/corpus/4728_time_parts.yml");
+   Event.Count := 1;
+   Event.Fields (1).Name := To_Field_Name ("Timestamp").Value;
+   Event.Fields (1).Value :=
+     (Kind => V_Text,
+      Text_Value => To_Event_Text ("2024-03-04T12:34:56Z").Value);
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then R.Matched, "time part e2e");
+   Event.Fields (1).Value :=
+     (Kind => V_Text,
+      Text_Value => To_Event_Text ("2024-03-04T13:34:56Z").Value);
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then not R.Matched,
+          "time part hour miss");
+   Event.Fields (1).Value :=
+     (Kind => V_Text,
+      Text_Value => To_Event_Text ("not-a-timestamp").Value);
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then not R.Matched,
+          "time part malformed");
    Ada.Text_IO.Put_Line ("rejected: unbalanced condition paren");
 
-   --  P4b: legacy aggregation parses into N_Count, then fails closed
-   --  at match time until the P5 state model can count events.
-   Load_File ("tests/corpus/4728_count.yml");
-   Set_Event (4728, "run whoami");
-   R := Evaluate (Rule, Event);
-   Check (R.Error = Error_Unsupported_Condition,
-          "aggregation group fail-closed");
-   Ada.Text_IO.Put_Line ("parsed: count() by User; eval unsupported");
-
-   Load_File ("tests/corpus/4728_count_bare.yml");
-   R := Evaluate (Rule, Event);
-   Check (R.Error = Error_Unsupported_Condition,
-          "bare count fail-closed");
-   Ada.Text_IO.Put_Line ("parsed: bare count(); eval unsupported");
-
-   Load_File ("tests/corpus/4728_count_group.yml");
-   R := Evaluate (Rule, Event);
-   Check (R.Error = Error_Unsupported_Condition,
-          "multi-group count fail-closed");
-   Ada.Text_IO.Put_Line ("parsed: count() by User, Host; eval unsupported");
-
+   --  Legacy Sigma v1 `count()` aggregation is not part of the
+   --  2.x grammar; every variant is rejected at load.
+   Load_File ("tests/corpus/4728_count.yml", Load_Unknown_Condition);
+   Load_File ("tests/corpus/4728_count_bare.yml", Load_Unknown_Condition);
+   Load_File ("tests/corpus/4728_count_group.yml", Load_Unknown_Condition);
    Load_File ("tests/corpus/4728_count_bad.yml", Load_Unknown_Condition);
-   Ada.Text_IO.Put_Line ("rejected: aggregation without comparator");
    Load_File ("tests/corpus/4728_count_field.yml", Load_Unknown_Condition);
-   Ada.Text_IO.Put_Line ("rejected: count(field) distinct form");
+   Ada.Text_IO.Put_Line ("rejected: legacy count() aggregation");
 
    --  Loader rejections for malformed or out-of-subset patterns.
    Load_File ("tests/corpus/4728_re_paren.yml", Load_Bad_Value);

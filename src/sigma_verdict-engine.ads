@@ -154,10 +154,12 @@ package Sigma_Verdict.Engine with SPARK_Mode is
       Mod_Cased,
       Mod_All,
       Mod_Exists,
+      Mod_NEQ,
       Mod_Fieldref,
       Mod_Expand,
       Mod_GT, Mod_GTE, Mod_LT, Mod_LTE,
       Mod_CIDR,
+      Mod_Minute, Mod_Hour, Mod_Day, Mod_Week, Mod_Month, Mod_Year,
       Mod_Unknown);
 
    function Is_Supported_Modifier (M : Modifier_Kind) return Boolean is
@@ -215,6 +217,11 @@ package Sigma_Verdict.Engine with SPARK_Mode is
 
     function Comparison_Of (Set : Modifier_Set) return Modifier_Kind;
     --  First comparison token in the chain, or Mod_None.
+
+   function Time_Of (Set : Modifier_Set) return Modifier_Kind;
+   --  First timestamp-part token (minute/hour/day/week/month/year), or
+   --  Mod_None. One such token extracts a numeric calendar component
+   --  from the event text before the integer comparison.
 
     function Has_Re_Modifier (Set : Modifier_Set) return Boolean;
     --  True iff the chain holds any `re`-class token (re itself or
@@ -415,23 +422,10 @@ package Sigma_Verdict.Engine with SPARK_Mode is
    --  Conditions --
    ----------------
 
-    --  N_Near / N_Count reserve the later-phase surface (P4/P5);
-    --  the evaluator answers them with Error_Unsupported_Condition
-    --  (fail-closed).
+   --  Sigma 2.x condition nodes. Legacy Sigma v1 `near`/`count()`
+   --  aggregation is intentionally not part of the grammar.
    type Node_Kind is
-     (N_Ref, N_Not, N_And, N_Or, N_One_Of, N_All_Of, N_Near, N_Count);
-
-   --  Legacy aggregation (Sigma v1 `count()`), obsolete in the 2.x
-   --  rules spec but still present in older rules.  The loader keeps
-   --  the full shape (base condition, optional group-by fields,
-   --  comparator and threshold); evaluation stays fail-closed until
-   --  the P5 state model can count across events.
-   type Agg_Compare is (Agg_GT, Agg_GTE, Agg_LT, Agg_LTE, Agg_EQ);
-
-   Max_Group_Fields : constant := 4;
-   subtype Group_Field_Count is Natural range 0 .. Max_Group_Fields;
-   type Group_Field_Array is
-     array (1 .. Max_Group_Fields) of Field_Name;
+     (N_Ref, N_Not, N_And, N_Or, N_One_Of, N_All_Of);
 
    type Condition_Node (Kind : Node_Kind := N_Ref) is record
       case Kind is
@@ -439,17 +433,11 @@ package Sigma_Verdict.Engine with SPARK_Mode is
             Sel_Index : Positive := 1;
          when N_Not =>
             Child : Positive := 1;
-         when N_And | N_Or | N_Near =>
+         when N_And | N_Or =>
             Left  : Positive := 1;
             Right : Positive := 1;
          when N_One_Of | N_All_Of =>
             Prefix : Field_Name;
-         when N_Count =>
-            Base        : Positive := 1;
-            Compare     : Agg_Compare := Agg_GT;
-            Threshold   : Natural := 0;
-            Group_Count : Group_Field_Count := 0;
-            Groups      : Group_Field_Array := [others => <>];
       end case;
    end record;
 

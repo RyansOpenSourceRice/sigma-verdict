@@ -1,0 +1,12 @@
+title: Average outbound bytes
+id: 0e95725d-7320-415d-80f7-004da920fc16
+correlation:
+  type: value_avg
+  rules:
+    - rule_a
+  group-by:
+    - SourceIP
+  timespan: 24h
+  condition:
+    field: BytesOut
+    gte: 500

@@ -1,0 +1,14 @@
+title: Field aliases across rules
+id: 0e95725d-7320-415d-80f7-004da920fc18
+correlation:
+  type: temporal
+  rules:
+    - rule_a
+    - rule_b
+  aliases:
+    ip:
+      rule_a: src_ip
+      rule_b: dest_ip
+  group-by:
+    - ip
+  timespan: 5m

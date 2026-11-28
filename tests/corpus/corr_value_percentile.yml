@@ -1,0 +1,13 @@
+title: Response-time percentile
+id: 0e95725d-7320-415d-80f7-004da920fc17
+correlation:
+  type: value_percentile
+  rules:
+    - rule_a
+  group-by:
+    - ServiceName
+  timespan: 15m
+  condition:
+    field: ResponseTime
+    percentile: 95
+    lte: 5000

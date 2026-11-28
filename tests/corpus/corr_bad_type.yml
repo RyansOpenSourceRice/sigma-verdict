@@ -1,10 +1,10 @@
 title: Unsupported correlation type
 correlation:
-  type: value_sum
+  type: unknown_type
   rules:
     - rule_a
   group-by:
     - User
-  timespan: 1h
+  timespan: 5m
   condition:
     gt: 10

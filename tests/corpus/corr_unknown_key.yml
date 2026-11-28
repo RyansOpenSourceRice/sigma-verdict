@@ -1,4 +1,4 @@
-title: Aliases are not P5
+title: Aliases must be a mapping
 correlation:
   type: event_count
   rules:

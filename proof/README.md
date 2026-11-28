@@ -59,8 +59,9 @@ That switch exposed real contract gaps, now closed:
 - `Append_Literal` and `Match_Expanded` carry the loop invariants
   needed by their array writes.
 
-Current result (fresh `gnatprove --clean` + `sh scripts/prove.sh`):
-852 checks proved, 0 unproved, peak engine RSS about 118 MB.
+Current result (P7, fresh `gnatprove --clean` + `sh scripts/prove.sh`):
+1159 checks proved, 0 unproved; peak engine RSS is reported in the
+newest `proof/logs/*.mem` file.
 
 ## If a proof run dies again
 

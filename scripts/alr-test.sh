@@ -7,4 +7,5 @@ gprbuild -q -p -P tests/tests.gpr
 ./tests/bin/yaml_smoke
 ./tests/bin/correlation_smoke
 ./tests/bin/validation_smoke
+./tests/bin/stream_smoke
 echo "smoke: all checks passed"

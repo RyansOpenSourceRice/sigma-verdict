@@ -1,0 +1,17 @@
+title: Stream detection one
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID: 4728
+  condition: selection
+---
+title: Stream detection two
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID: 4729
+  condition: selection

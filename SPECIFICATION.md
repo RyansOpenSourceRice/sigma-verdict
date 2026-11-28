@@ -11,15 +11,10 @@
   other metadata is accepted and ignored; every lossy case is a
   `Load_Error`.
 - Public API stability is NOT promised before 0.1.0.
-- Condition grammar (P4a): parentheses (with or without padding),
-  `1 of them` / `all of them`, and `1 of *` / `all of *` evaluate;
-  `not` binds a parenthesized group.
-- Legacy aggregation (P4b): `base | count() [by F {, F}] cmp N`
-  loads into an `N_Count` node carrying the base condition, up to four
-  group fields, comparator and threshold. `Evaluate` answers
-  `Error_Unsupported_Condition` until the P5 state model can count
-  across events. Distinct `count(field)` and `near` remain
-  loader-rejected.
+- Condition grammar: parentheses (with or without padding),
+  `1 of them` / `all of them`, `1 of *` / `all of *` and `not` bind as
+  documented. Legacy Sigma v1 `count()` aggregation and `near` are
+  **not** in the 2.x grammar: both are rejected at load.
 - P5 state-model slice: shared `Sigma_Verdict.Time` (`Tick`/`Span`)
   and `Sigma_Verdict.Threshold` (`Kind`/`Holds`),
   `Sigma_Verdict.Correlation` (caller-owned event-count `Window`,
@@ -31,18 +26,19 @@
   `Sigma_Verdict.Group_Keys` (bounded append-only key-to-slot table)
   and `Sigma_Verdict.Boundary.Parse_Timeframe` (`s`/`m`/`h`/`d`/`w` to
   seconds).
-- P5 correlation loader: `Sigma_Verdict.Correlation_Spec` carries the
-  parsed kind, rule references, group fields, timespan, comparator,
-  threshold and value_count field; `Resolve` maps references to a
-  caller-owned name/id catalog. `Sigma_Verdict.Boundary.Load_Correlation`
-  accepts the four 2.x types (`event_count`, `value_count`, `temporal`,
-  `temporal_ordered`) and the six comparators (`gt`, `gte`, `lt`,
-  `lte`, `eq`, `neq`). `aliases`, multi-field `value_count`,
-  `value_sum`/`value_avg`/`value_percentile` and multi-document
-  streams are refused explicitly (`Load_Unsupported_Correlation`).
-  New `Load_Error` variants: `Load_Unsupported_Correlation`,
-  `Load_Bad_Correlation`, `Load_Empty_Correlation`,
-  `Load_Too_Many_Rules`. Stateless `Evaluate` is unchanged.
+- Correlation spec and loader: `Sigma_Verdict.Correlation_Spec` carries
+  the parsed kind, rule references, group fields, multi-field
+  `condition.field`, timespan, comparator, threshold, optional
+  percentile and `aliases`; `Resolve` maps references to a caller-owned
+  name/id catalog, and `Field_For`/`Has_Field` expose alias and field
+  lookup. `Load_Correlation` accepts the 2.1 types (`event_count`,
+  `value_count`, `temporal`, `temporal_ordered`, `value_sum`,
+  `value_avg`, `value_percentile`) and all six comparators.
+  `Sigma_Verdict.Metric_Window` supplies caller-owned sum, average and
+  nearest-rank percentile aggregates. New `Load_Error` variants:
+  `Load_Unsupported_Correlation`, `Load_Bad_Correlation`,
+  `Load_Empty_Correlation`, `Load_Too_Many_Rules`,
+  `Load_Too_Many_Documents`. Stateless `Evaluate` is unchanged.
 - P6 validation hardening: `Load_Detection` requires non-empty
   `title`, a non-empty `logsource` mapping with a
   `category`/`product`/`service` classifier (keys limited to
@@ -60,6 +56,15 @@
   variants: `Load_Unresolved_Condition`, `Load_Duplicate_Selection`,
   `Load_Bad_Metadata`, `Load_Missing_Field`, with byte-offset
   `Detail` wherever the failing token is known.
+- P7 conformance: detection `neq` evaluates as a final negation
+  (scalar, list, numeric, view and `fieldref` chains); `utf16le` is a
+  canonical UTF-16LE token (`wide` is its alias); and
+  `minute`/`hour`/`day`/`week`/`month`/`year` extract ISO-8601
+  timestamp components before integer comparison. `Load_Stream`
+  accepts standard `---`-separated multi-document streams, routing
+  correlation documents and detection rules to access-to-procedure
+  handlers (no whole-stream rule array); `Detail` remains an absolute
+  byte offset.
 - `Field_Name` carries `Dynamic_Predicate (Length <= Max_Field_Length)`:
   only constructor-built names are valid; out-of-range `Length` fails
   fast instead of producing unprovable slices.
@@ -74,13 +79,14 @@
 |---|---|---|
 | Matchers: exact, `contains`, `startswith`, `endswith` | evaluate | — |
 | Flags: `cased`, `all`, `exists` | evaluate | — |
-| Views: `windash`, `wide`/`utf16`/`utf16be`, `base64`, `base64offset` | evaluate | — |
+| Views: `windash`, `wide`/`utf16le`/`utf16be`/`utf16`, `base64`, `base64offset` | evaluate | — |
 | Illegal chains (several matchers, mixed views, mixed operators) | `Load_Unsupported_Chain` at load | — |
-| `utf16le` (non-canonical), views/windash over integers, `base64offset` over lists | `Load_Unknown_Modifier` / `Load_Bad_Value` / `Load_Unsupported_Chain` | — |
+| Views/windash over integers, `base64offset` over lists | `Load_Bad_Value` / `Load_Unsupported_Chain` | — |
 | Schema: required `title`/`logsource`/`detection`, UUID `id`, `status` enum, non-empty `license`, logsource keys | validated at load (`Load_Missing_Field` / `Load_Bad_Metadata`) | — |
 | Duplicate selections, unresolved exact/prefix condition references | `Load_Duplicate_Selection` / `Load_Unresolved_Condition` | — |
 | `gt`/`gte`/`lt`/`lte`, `cidr` (v4+v6) | evaluate | — |
-| `neq` in detection comparisons | `Unsupported` (no token mapped; not in P2 scope) | — |
+| `neq` in detection (generic, numeric, `fieldref`) | evaluate (final negation) | — |
+| Timestamp parts `minute`/`hour`/`day`/`week`/`month`/`year` | evaluate over ISO-8601 text | — |
 | Wildcards: implicit unescaped `*`/`?` (glob; no explicit token in 2.x) | evaluate (NFA; bare full-match, matcher tokens anchor) | — |
 | `re` spec PCRE subset: literals, `.` `^$` `*` `+` `?` `{n,m}`, classes `[a-z]` `[^a-z]`, alternation, grouping, `i`/`m`/`s` subflags | evaluate (Thompson NFA, single-pass Pike VM; bare `re` searches) | — |
 | `re` PCRE escapes `\n` `\t` `\r` `\\` plus escaped metacharacters | evaluate (literals/controls) | — |
@@ -96,11 +102,11 @@
 | Malformed `expand` templates (unterminated `%`, empty/invalid `%name%`) | `Load_Bad_Value` | — |
 | `expand` × pattern substitution (runtime text cannot precompile) | `Load_Unsupported_Chain` (refused chain; growth item, see below) | growing |
 | Conditions: `AND`/`OR`/`NOT`, `1 of`/`all of` (`name_*`, `them`, `*`), parens | evaluate | — |
-| Legacy aggregation `base \| count() [by F {, F}] cmp N` | loads to `N_Count`; `Evaluate` `Unsupported` | P5 evaluation |
-| Distinct `count(field)` | `Load_Unknown_Condition` (P4b subset) | — |
-| `near` | `Load_Unknown_Condition` (deferred, not opposed) | — |
-| Correlations: `event_count`, `value_count`, `temporal`, `temporal_ordered` | windows / `Parse_Timeframe` / `Group_Keys` / `Load_Correlation` / `Resolve` evaluate | `aliases`, multi-field `value_count`, `value_sum`/`value_avg`/`value_percentile` (refused) |
+| Legacy `count()` aggregation and `near` | `Load_Unknown_Condition` (Sigma v1, removed from 2.x grammar) | — |
+| Correlations: `event_count`, `value_count`, `temporal`, `temporal_ordered`, `value_sum`, `value_avg`, `value_percentile` | windows / `Metric_Window` / `Load_Correlation` / `Resolve` / `Field_For` | — |
+| Correlation `aliases` and multi-field `condition.field` | parsed and exposed to callers | — |
 | Correlation comparators `gt`/`gte`/`lt`/`lte`/`eq`/`neq` | `Load_Correlation` maps to `Threshold.Kind` | — |
+| Multi-document YAML (`---`) | `Boundary.Load_Stream` with detection/correlation callbacks | — |
 
 ## Growing pattern subset (P3a transparency log)
 

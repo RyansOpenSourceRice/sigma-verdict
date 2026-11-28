@@ -1,0 +1,8 @@
+title: Timestamp part over non-timestamp test
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID|hour: 12
+  condition: selection

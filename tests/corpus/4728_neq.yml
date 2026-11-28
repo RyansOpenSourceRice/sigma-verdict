@@ -1,8 +1,9 @@
-title: Detection neq rejection test
+title: Detection neq match test
 logsource:
   product: windows
   service: security
 detection:
   selection:
     EventID|neq: 4728
+    CommandLine|neq: 'whoami'
   condition: selection

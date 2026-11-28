@@ -42,7 +42,8 @@ the boundary (auditable, SPARK off); the core matches over derived
 bytes plus stride-aware windash matchers. `base64offset` requires a
 single value (lists refused with `Load_Unsupported_Chain`);
 `wide`-family and `base64`-family never mix in one chain
-(`Unsupported`); `utf16le` is not a canonical token (rejected).
+(`Unsupported`); `utf16le` is canonical (P7 corrected the earlier
+rejection; `wide` is its alias).
 
 ## P2 — Comparisons + CIDR (v4 + v6)
 `gt`/`gte`/`lt`/`lte` on the `E_Int` path; 32-bit and 128-bit prefix
@@ -53,7 +54,7 @@ constructors + matching, boundary maps failures to `Load_Bad_Value`);
 host bits mask leniently (formal spec silent, documented divergence
 from pySigma strictness); `::`-compression, embedded IPv4 and bare-IP
 full prefixes supported; v4 sides compare in IPv6 space as
-`::ffff:0:0/96`. Detection `neq` stays out of scope (correlation `neq` lands in P5).
+`::ffff:0:0/96`. Detection `neq` was added in P7 (Sigma 2.1).
 
 ## P3a — Wildcards + `re` subset (as built)
 Unescaped `*`/`?` in a plain value already mean wildcard in Sigma,
@@ -89,12 +90,10 @@ As built (P4a): parentheses with optional padding, `NOT` binding a
 group, `1 of them` / `all of them` / `1 of *` / `all of *`, and
 name-prefix selectors. Unbalanced parentheses and unknown references
 fail closed at load.
-As built (P4b): legacy Sigma v1 aggregation
-`base | count() [by F {, F}] cmp N` parses into `N_Count` with the
-base condition, up to four group fields, comparator and threshold.
-`Evaluate` stays fail-closed (`Error_Unsupported_Condition`) until
-the P5 state model. Distinct `count(field)` and `near` are
-loader-rejected (`near` stays out per D3).
+As built (P4b, later removed in P7): legacy Sigma v1 aggregation
+`base | count() [by F {, F}] cmp N` used to parse into `N_Count`.
+Sigma 2.1 has no pipe aggregation; P7 removed the node and now
+rejects `count()` and `near` at load.
 
 ## P5 — Correlations
 As built (P5a): `Sigma_Verdict.Correlation` generic with a
@@ -113,13 +112,11 @@ As built (P5d): `Sigma_Verdict.Group_Keys` is a caller-owned,
 append-only bounded key-to-slot table (`Find`/`Find_Or_Create`);
 callers keep their windows in the parallel slots.
 As built (P5e): `Sigma_Verdict.Correlation_Spec` +
-`Boundary.Load_Correlation` parse the four 2.x correlation types and
-all six comparators; `Resolve` maps rule references to a caller-owned
-name/id catalog. `aliases`, multi-field `value_count` and the
-`value_sum`/`value_avg`/`value_percentile` types are refused
-explicitly. Stateless `Evaluate` is untouched.
-P5 is complete for the four roadmap types; the remaining correlation
-surface is explicitly out of scope rather than silently accepted.
+`Boundary.Load_Correlation` parse the four core 2.x correlation types
+and all six comparators; `Resolve` maps rule references to a
+caller-owned name/id catalog. Stateless `Evaluate` is untouched.
+P7 extends this with the three metric types, aliases and multi-field
+`condition.field`.
 
 ## P6 — Validation hardening + corpus
 As built: `Load_Detection` requires non-empty `title`, a non-empty
@@ -141,6 +138,20 @@ Corpus adds hand-written vectors for `startswith`, `endswith`,
 `utf16be`, `gte`/`lt`/`lte`, `windash`-on-integer, two-matcher
 chains, and every schema rejection (D4).
 
+## P7 — Sigma 2.1 conformance re-baseline
+As built: legacy Sigma v1 aggregation (`count()`, `near`) is removed
+from the grammar and rejected at load. Detection `neq` evaluates for
+scalar, list, numeric, view and `fieldref` chains; `utf16le` is
+accepted as the canonical UTF-16LE token (`wide` remains its alias);
+and `minute`/`hour`/`day`/`week`/`month`/`year` extract ISO-8601
+timestamp components. Correlation support gains metric types
+`value_sum`, `value_avg` and `value_percentile`
+(`Sigma_Verdict.Metric_Window`), optional `aliases`, multi-field
+`condition.field`, and the standard `---` multi-document stream via
+`Boundary.Load_Stream` (detection and correlation callbacks, no
+whole-stream rule array). `value_percentile` uses nearest-rank with
+an optional `percentile` key (default 50).
+
 ## Invariants (every phase)
 - SPECIFICATION.md delta + CHANGELOG.md entry on any public API change.
 - `verify.sh` (build + tests + flow proof) green.
@@ -148,8 +159,9 @@ chains, and every schema rejection (D4).
 - Tests-first for each evaluator; fail-closed, no truncation, no
   backtracking matchers.
 
-## Non-goals (carried over)
-Multi-document YAML streams, query backends (this crate evaluates; it
-does not translate to SIEM queries), `near` semantics (D3),
-graduating `Sigma_Verdict.IP` to a standalone Alire crate (explicit
-future, shaped for by the seam).
+## Non-goals
+SIEM query backends (this crate evaluates; it does not translate to
+SIEM queries), legacy Sigma v1 `near`/aggregation semantics,
+`value_median` (not in the 2.1 specification/schema), and graduating
+`Sigma_Verdict.IP` to a standalone Alire crate (explicit future,
+shaped for by the seam).

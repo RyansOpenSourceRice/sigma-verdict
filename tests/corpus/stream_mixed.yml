@@ -1,0 +1,21 @@
+title: Stream correlation
+id: 0e95725d-7320-415d-80f7-004da920fc19
+correlation:
+  type: event_count
+  rules:
+    - base_rule
+  group-by:
+    - User
+  timespan: 5m
+  condition:
+    gte: 10
+---
+title: Stream base rule
+name: base_rule
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID: 4728
+  condition: selection

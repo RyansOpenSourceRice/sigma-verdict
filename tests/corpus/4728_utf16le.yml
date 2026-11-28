@@ -1,4 +1,4 @@
-title: Non-canonical utf16le rejection test
+title: UTF-16LE view match test
 logsource:
   product: windows
   service: security
