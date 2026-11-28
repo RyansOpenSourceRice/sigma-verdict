@@ -8,8 +8,12 @@
 obj/
 lib/
 bin/
-proof/logs/
 alire/
 config/
 *.lexch
 *.bexch
+
+# Proof / tool run logs (regenerable; see scripts/prove.sh)
+proof/logs/
+*.log
+*.mem

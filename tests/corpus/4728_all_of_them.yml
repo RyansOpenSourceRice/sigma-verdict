@@ -1,0 +1,10 @@
+title: All-of-them condition test
+logsource:
+  product: windows
+  service: security
+detection:
+  sel_a:
+    EventID: 4728
+  sel_b:
+    CommandLine|contains: 'whoami'
+  condition: all of them

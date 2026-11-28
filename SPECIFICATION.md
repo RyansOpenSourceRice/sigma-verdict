@@ -9,6 +9,11 @@
   `Compiled_Rule`; metadata (`title`/`id`/`logsource`) accepted and
   ignored; every lossy case is a `Load_Error`.
 - Public API stability is NOT promised before 0.1.0.
+- Condition grammar (P4a): parentheses (with or without padding),
+  `1 of them` / `all of them`, and `1 of *` / `all of *` evaluate;
+  `not` binds a parenthesized group. Aggregation `count()` and `near`
+  stay fail-closed (loader-rejected; hand-built nodes answer
+  `Unsupported`).
 - `Field_Name` carries `Dynamic_Predicate (Length <= Max_Field_Length)`:
   only constructor-built names are valid; out-of-range `Length` fails
   fast instead of producing unprovable slices.
@@ -42,7 +47,8 @@
 | `expand` with pattern sources, views, comparisons, cidr (scalar or list), or over an integer-only list | `Load_Unsupported_Chain` (refused chain) | — |
 | Malformed `expand` templates (unterminated `%`, empty/invalid `%name%`) | `Load_Bad_Value` | — |
 | `expand` × pattern substitution (runtime text cannot precompile) | `Load_Unsupported_Chain` (refused chain; growth item, see below) | growing |
-| Conditions: `AND`/`OR`/`NOT`, `1 of`/`all of`, parens, `count()` | parens/`count()` `Unsupported` | P4 |
+| Conditions: `AND`/`OR`/`NOT`, `1 of`/`all of` (`name_*`, `them`, `*`), parens | evaluate | — |
+| Aggregation `count() by` and bare `count()` | `Unsupported` (reserved `N_Count`) | P5 state model |
 | `near` | `Unsupported` (deferred, not opposed) | — |
 | Correlations | out of scope | P5 (new stateful generic) |
 

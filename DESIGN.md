@@ -131,7 +131,8 @@ any prover runs. At contract level the same checks prove in well
 under a second and peak below 1 GiB. `sigma_verdict-ip.adb` keeps
 inlining (it is small and relies on slice bounds). `scripts/prove.sh`
 runs flow then Silver with a timestamped log, a memory-sample log,
-`-j1`, and Why3 session reuse, so an interrupted run resumes.
+`-j1`, and Why3 session reuse, so an interrupted run resumes. See
+`proof/README.md` for the OOM postmortem and recovery steps.
 
 ## Non-goals
 `re`/wildcard matching (needs Thompson NFA Pike VM, like

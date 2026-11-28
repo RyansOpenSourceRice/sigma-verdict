@@ -2,11 +2,11 @@
 An independent Sigma rule evaluator written in the Ada programming language — parse, validate, and match Sigma detection rules against logs. Not affiliated with or endorsed by AdaCore or the Sigma project.
 
 > **Status: in core development, not yet usable in production tools.**
-> Phase 1 evaluates `EventID: 4728` plus `CommandLine|contains/startswith/endswith: 'whoami'` with
-> `AND`/`OR`/`NOT` and `1 of`/`all of` conditions. Everything else
-> (`re`, wildcards, `windash`/`wide`/`base64*`, comparisons, `near`,
-> aggregation) is designed into the AST but answers `Unsupported`
-> fail-closed until Phase 2.
+> The core covers P0-P4a: structural modifiers, views
+> (`windash`/`wide`/`base64*`), comparisons/CIDR, wildcards and the
+> spec `re` subset, `fieldref`/`expand`, and parenthesized conditions
+> with `1 of them`/`all of them`. Aggregation, `near` and correlation
+> remain designed-in but fail closed as `Unsupported`.
 
 ## Layout
 
@@ -24,7 +24,9 @@ An independent Sigma rule evaluator written in the Ada programming language — 
 eval "$(alr printenv)"
 alr build
 sh scripts/alr-test.sh     # build + run smoke tests
-sh scripts/verify.sh       # build + tests + GNATprove flow
+sh scripts/prove.sh        # resumable, timestamped flow + Silver proof
+sh scripts/verify.sh       # build + tests + flow + Silver
 ```
 
-See `DESIGN.md` for the shape and `SPECIFICATION.md` for the API log.
+See `DESIGN.md` for the shape, `SPECIFICATION.md` for the API log and
+`proof/README.md` for the proof workflow and the OOM postmortem.

@@ -1,0 +1,8 @@
+title: Unbalanced condition paren refusal test
+logsource:
+  product: windows
+  service: security
+detection:
+  sel_a:
+    EventID: 4728
+  condition: (sel_a or sel_a

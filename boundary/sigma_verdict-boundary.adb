@@ -2170,12 +2170,15 @@ package IP renames Sigma_Verdict.IP;
       return L.Rule.Node_Count;
    end New_Node;
 
-   --  Minimal condition grammar (see SPECIFICATION.md):
+   --  Condition grammar (see SPECIFICATION.md):
    --    or  := and {"or" and}
    --    and := unary {"and" unary}
    --    unary := ["not"] primary
-   --    primary := IDENT | "1" "of" PREFIX* | "all" "of" PREFIX*
-   --  Parentheses and aggregation pipes are rejected explicitly.
+   --    primary := IDENT | "(" or ")"
+   --             | ("1" | "all") "of" (PREFIX* | "them" | "*")
+   --  PREFIX* selects by name prefix; "them"/"*" select every
+   --  selection (represented as an empty prefix, which Has_Prefix
+   --  treats as a match-all).  Aggregation pipes stay rejected.
    procedure Parse_Condition (L : in out Loader) is
       Tokens : Token_Array := [others => [others => ' ']];
       Lens   : Token_Lens := [others => 0];
@@ -2200,7 +2203,21 @@ package IP renames Sigma_Verdict.IP;
             Fail (L, Load_Unknown_Condition, 0);
             return;
          end if;
-         if Tok (Pos) = "1" or else Tok (Pos) = "all" then
+         if Tok (Pos) = "(" then
+            Pos := Pos + 1;
+            Parse_Or (R, Ok);
+            if not Ok then
+               return;
+            end if;
+            if Pos > Count or else Tok (Pos) /= ")" then
+               Fail (L, Load_Unknown_Condition, 0);
+               R := 0;
+               Ok := False;
+               return;
+            end if;
+            Pos := Pos + 1;
+            Ok := True;
+         elsif Tok (Pos) = "1" or else Tok (Pos) = "all" then
             declare
                Is_One : constant Boolean := Tok (Pos) = "1";
             begin
@@ -2217,34 +2234,40 @@ package IP renames Sigma_Verdict.IP;
                   return;
                end if;
                declare
-                  P : constant String := Tok (Pos);
+                  P      : constant String := Tok (Pos);
+                  Prefix : E.Field_Name := E.To_Field_Name ("").Value;
                begin
-                  if P'Length < 2 or else P (P'Last) /= '*' then
-                     Fail (L, Load_Unknown_Condition, 0);
+                  if P = "them" or else P = "*" then
+                     Pos := Pos + 1;
+                  else
+                     if P'Length < 2 or else P (P'Last) /= '*' then
+                        Fail (L, Load_Unknown_Condition, 0);
+                        return;
+                     end if;
+                     declare
+                        FR : constant E.Field_Result :=
+                          E.To_Field_Name (P (P'First .. P'Last - 1));
+                     begin
+                        if not FR.Ok then
+                           Fail (L, Load_Too_Long, 0);
+                           return;
+                        end if;
+                        Prefix := FR.Value;
+                     end;
+                     Pos := Pos + 1;
+                  end if;
+                  if Is_One then
+                     Idx := New_Node
+                       (L, (Kind => E.N_One_Of, Prefix => Prefix));
+                  else
+                     Idx := New_Node
+                       (L, (Kind => E.N_All_Of, Prefix => Prefix));
+                  end if;
+                  if L.Error /= Load_Ok then
                      return;
                   end if;
-                  declare
-                     FR : constant E.Field_Result :=
-                       E.To_Field_Name (P (P'First .. P'Last - 1));
-                  begin
-                     if not FR.Ok then
-                        Fail (L, Load_Too_Long, 0);
-                        return;
-                     end if;
-                     Pos := Pos + 1;
-                     if Is_One then
-                        Idx := New_Node
-                          (L, (Kind => E.N_One_Of, Prefix => FR.Value));
-                     else
-                        Idx := New_Node
-                          (L, (Kind => E.N_All_Of, Prefix => FR.Value));
-                     end if;
-                     if L.Error /= Load_Ok then
-                        return;
-                     end if;
-                     R := Idx;
-                     Ok := True;
-                  end;
+                  R := Idx;
+                  Ok := True;
                end;
             end;
          elsif Tok (Pos) = "near" or else Tok (Pos) = "count" then
@@ -2354,27 +2377,43 @@ package IP renames Sigma_Verdict.IP;
       Root : Natural;
       Ok   : Boolean;
    begin
-      --  Tokenize on spaces.
+      --  Tokenize on spaces, with parentheses as standalone tokens so
+      --  `(selection)` and `a)and` parse without required padding.
       while Pos <= L.Cond_Len loop
          while Pos <= L.Cond_Len and then L.Cond (Pos) = ' ' loop
             Pos := Pos + 1;
          end loop;
          exit when Pos > L.Cond_Len;
-         Start := Pos;
-         while Pos <= L.Cond_Len and then L.Cond (Pos) /= ' ' loop
+         if L.Cond (Pos) = '(' or else L.Cond (Pos) = ')' then
+            if Count >= Max_Cond_Tokens then
+               Fail (L, Load_Too_Many_Nodes, 0);
+               return;
+            end if;
+            Count := Count + 1;
+            Lens (Count) := 1;
+            Tokens (Count) (1) := L.Cond (Pos);
             Pos := Pos + 1;
-         end loop;
-         if Count >= Max_Cond_Tokens then
-            Fail (L, Load_Too_Many_Nodes, 0);
-            return;
+         else
+            Start := Pos;
+            while Pos <= L.Cond_Len
+              and then L.Cond (Pos) /= ' '
+              and then L.Cond (Pos) /= '('
+              and then L.Cond (Pos) /= ')'
+            loop
+               Pos := Pos + 1;
+            end loop;
+            if Count >= Max_Cond_Tokens then
+               Fail (L, Load_Too_Many_Nodes, 0);
+               return;
+            end if;
+            if Pos - Start > Max_Token_Length then
+               Fail (L, Load_Too_Long, 0);
+               return;
+            end if;
+            Count := Count + 1;
+            Lens (Count) := Pos - Start;
+            Tokens (Count) (1 .. Pos - Start) := L.Cond (Start .. Pos - 1);
          end if;
-         if Pos - Start > Max_Token_Length then
-            Fail (L, Load_Too_Long, 0);
-            return;
-         end if;
-         Count := Count + 1;
-         Lens (Count) := Pos - Start;
-         Tokens (Count) (1 .. Pos - Start) := L.Cond (Start .. Pos - 1);
       end loop;
       if Count = 0 then
          Fail (L, Load_Empty_Rule, 0);

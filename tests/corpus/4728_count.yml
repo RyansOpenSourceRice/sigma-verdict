@@ -1,0 +1,8 @@
+title: Aggregation condition refusal test
+logsource:
+  product: windows
+  service: security
+detection:
+  sel_a:
+    EventID: 4728
+  condition: count() by User > 5
