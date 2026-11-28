@@ -85,10 +85,13 @@ patterns, views, comparisons, cidr, or (for `fieldref`) lists are
 loader-refused; malformed templates are `Load_Bad_Value`.
 
 ## P4 — Condition grammar
-Parentheses, `NOT` binding, `1 of them` / `all of them`, generalized
-`1 of` / `all of`, aggregation `count() by` and bare `count()` (wires
-up reserved `N_Count`; multi-event counting feeds the P5 state model).
-`near` stays explicitly `Unsupported` per D3.
+As built (P4a): parentheses with optional padding, `NOT` binding a
+group, `1 of them` / `all of them` / `1 of *` / `all of *`, and
+name-prefix selectors. Unbalanced parentheses, unknown references and
+reserved `count`/`near` tokens fail closed at load.
+Remaining (P4b): aggregation `count() by` and bare `count()` (wires
+up reserved `N_Count`; multi-event counting belongs with the P5 state
+model). `near` stays explicitly `Unsupported` per D3.
 
 ## P5 — Correlations
 `event_count`, `value_count`, `temporal`, `temporal_ordered` on the

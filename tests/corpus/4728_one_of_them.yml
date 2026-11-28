@@ -1,0 +1,11 @@
+title: One-of-them condition test
+logsource:
+  product: windows
+  service: security
+detection:
+  sel_a:
+    CommandLine|contains: 'whoami'
+  sel_b:
+    EventID: 4728
+    CommandLine|contains: 'hostname'
+  condition: 1 of them

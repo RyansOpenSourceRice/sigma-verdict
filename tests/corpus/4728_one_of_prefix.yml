@@ -1,0 +1,12 @@
+title: One-of-prefix condition test
+logsource:
+  product: windows
+  service: security
+detection:
+  sel_a:
+    CommandLine|contains: 'whoami'
+  sel_b:
+    CommandLine|contains: 'hostname'
+  other:
+    EventID: 4728
+  condition: 1 of sel_*

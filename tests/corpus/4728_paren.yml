@@ -1,0 +1,13 @@
+title: Parenthesized condition test
+logsource:
+  product: windows
+  service: security
+detection:
+  sel_a:
+    EventID: 4728
+    CommandLine|contains: 'whoami'
+  sel_b:
+    CommandLine|contains: 'hostname'
+  sel_c:
+    CommandLine|contains: 'benign'
+  condition: (sel_a or (sel_b))and not (sel_c)

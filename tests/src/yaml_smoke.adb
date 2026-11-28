@@ -435,6 +435,65 @@ begin
              "expand list e2e miss");
    end;
 
+   --  ---- P4a: condition grammar, end to end ----
+
+   --  Parentheses group OR before the AND; `not` binds the group.
+   --  No padding is required around the parentheses.
+   Load_File ("tests/corpus/4728_paren.yml");
+   Set_Event (4728, "run whoami");
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then R.Matched, "paren e2e first");
+   Set_Event (4728, "run hostname");
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then R.Matched, "paren e2e second");
+   Set_Event (4728, "run whoami benign");
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then not R.Matched,
+          "paren e2e not group");
+   Set_Event (4728, "run office");
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then not R.Matched, "paren e2e miss");
+
+   --  `1 of them` selects every named selection.
+   Load_File ("tests/corpus/4728_one_of_them.yml");
+   Set_Event (4728, "run hostname");
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then R.Matched, "them one e2e");
+   Set_Event (4728, "run office");
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then not R.Matched,
+          "them one e2e miss");
+
+   --  `all of them` requires every selection.
+   Load_File ("tests/corpus/4728_all_of_them.yml");
+   Set_Event (4728, "run whoami");
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then R.Matched, "them all e2e");
+   Set_Event (4728, "run office");
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then not R.Matched,
+          "them all e2e cmd miss");
+   Set_Event (4729, "run whoami");
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then not R.Matched,
+          "them all e2e id miss");
+
+   --  Prefix wildcards still select only the named group.
+   Load_File ("tests/corpus/4728_one_of_prefix.yml");
+   Set_Event (4728, "run hostname");
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then R.Matched, "prefix one e2e hit");
+   Set_Event (4728, "run office");
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then not R.Matched,
+          "prefix one e2e outside group");
+
+   --  Condition grammar stays fail-closed.
+   Load_File ("tests/corpus/4728_paren_bad.yml", Load_Unknown_Condition);
+   Ada.Text_IO.Put_Line ("rejected: unbalanced condition paren");
+   Load_File ("tests/corpus/4728_count.yml", Load_Unknown_Condition);
+   Ada.Text_IO.Put_Line ("rejected: aggregation condition");
+
    --  Loader rejections for malformed or out-of-subset patterns.
    Load_File ("tests/corpus/4728_re_paren.yml", Load_Bad_Value);
    Ada.Text_IO.Put_Line ("rejected: unbalanced paren");

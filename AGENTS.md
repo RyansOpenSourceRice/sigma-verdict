@@ -8,10 +8,13 @@ Instructions for agentic coding contributors (humans: see README.md).
 eval "$(alr printenv)"
 alr build
 sh scripts/alr-test.sh
-gnatprove -P proof/spark_core.gpr --mode=flow
-sh scripts/verify.sh
+sh scripts/prove.sh          # flow + Silver, logged, resumable
+sh scripts/verify.sh         # build + tests + flow + Silver
 pre-commit run --all-files
 ```
+
+Proof logs go to `proof/logs/` (gitignored); see `proof/README.md` for
+the OOM postmortem and the `--no-inlining` engine-instance rule.
 
 ## Rules
 
@@ -33,4 +36,4 @@ pre-commit run --all-files
 `src/` SPARK core, `boundary/` YAML adapter, `proof/` proof-only GPR
 (`spark_core.gpr` + `units/`) that never sees `boundary/`,
 `tests/` GPR + corpus, `examples/`, `scripts/` (`alr-test.sh`,
-`verify.sh`).
+`prove.sh`, `verify.sh`).

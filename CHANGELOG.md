@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 ### Added
+- Condition grammar (P4a): parentheses (including adjacent to
+  identifiers), `1 of them` / `all of them`, and `1 of *` / `all of *`.
+  `not` now binds a parenthesized group; name-prefix selectors keep
+  working. Aggregation `count()` and `near` remain fail-closed.
 - `fieldref` and `expand` (P3b), end to end: `fieldref` compares
   two event fields at match time (text through the anchor
   matchers, int==int only without them; missing targets and type
