@@ -491,8 +491,32 @@ begin
    --  Condition grammar stays fail-closed.
    Load_File ("tests/corpus/4728_paren_bad.yml", Load_Unknown_Condition);
    Ada.Text_IO.Put_Line ("rejected: unbalanced condition paren");
-   Load_File ("tests/corpus/4728_count.yml", Load_Unknown_Condition);
-   Ada.Text_IO.Put_Line ("rejected: aggregation condition");
+
+   --  P4b: legacy aggregation parses into N_Count, then fails closed
+   --  at match time until the P5 state model can count events.
+   Load_File ("tests/corpus/4728_count.yml");
+   Set_Event (4728, "run whoami");
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_Unsupported_Condition,
+          "aggregation group fail-closed");
+   Ada.Text_IO.Put_Line ("parsed: count() by User; eval unsupported");
+
+   Load_File ("tests/corpus/4728_count_bare.yml");
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_Unsupported_Condition,
+          "bare count fail-closed");
+   Ada.Text_IO.Put_Line ("parsed: bare count(); eval unsupported");
+
+   Load_File ("tests/corpus/4728_count_group.yml");
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_Unsupported_Condition,
+          "multi-group count fail-closed");
+   Ada.Text_IO.Put_Line ("parsed: count() by User, Host; eval unsupported");
+
+   Load_File ("tests/corpus/4728_count_bad.yml", Load_Unknown_Condition);
+   Ada.Text_IO.Put_Line ("rejected: aggregation without comparator");
+   Load_File ("tests/corpus/4728_count_field.yml", Load_Unknown_Condition);
+   Ada.Text_IO.Put_Line ("rejected: count(field) distinct form");
 
    --  Loader rejections for malformed or out-of-subset patterns.
    Load_File ("tests/corpus/4728_re_paren.yml", Load_Bad_Value);

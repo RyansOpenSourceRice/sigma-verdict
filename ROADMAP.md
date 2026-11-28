@@ -87,11 +87,14 @@ loader-refused; malformed templates are `Load_Bad_Value`.
 ## P4 — Condition grammar
 As built (P4a): parentheses with optional padding, `NOT` binding a
 group, `1 of them` / `all of them` / `1 of *` / `all of *`, and
-name-prefix selectors. Unbalanced parentheses, unknown references and
-reserved `count`/`near` tokens fail closed at load.
-Remaining (P4b): aggregation `count() by` and bare `count()` (wires
-up reserved `N_Count`; multi-event counting belongs with the P5 state
-model). `near` stays explicitly `Unsupported` per D3.
+name-prefix selectors. Unbalanced parentheses and unknown references
+fail closed at load.
+As built (P4b): legacy Sigma v1 aggregation
+`base | count() [by F {, F}] cmp N` parses into `N_Count` with the
+base condition, up to four group fields, comparator and threshold.
+`Evaluate` stays fail-closed (`Error_Unsupported_Condition`) until
+the P5 state model. Distinct `count(field)` and `near` are
+loader-rejected (`near` stays out per D3).
 
 ## P5 — Correlations
 `event_count`, `value_count`, `temporal`, `temporal_ordered` on the

@@ -5,8 +5,9 @@ An independent Sigma rule evaluator written in the Ada programming language — 
 > The core covers P0-P4a: structural modifiers, views
 > (`windash`/`wide`/`base64*`), comparisons/CIDR, wildcards and the
 > spec `re` subset, `fieldref`/`expand`, and parenthesized conditions
-> with `1 of them`/`all of them`. Aggregation, `near` and correlation
-> remain designed-in but fail closed as `Unsupported`.
+> with `1 of them`/`all of them`. Legacy `count()` aggregation parses
+> but fails closed until the P5 state model; `near` and correlation
+> remain designed-in but fail closed.
 
 ## Layout
 

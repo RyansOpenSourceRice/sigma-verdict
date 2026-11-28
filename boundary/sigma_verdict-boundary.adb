@@ -2178,7 +2178,13 @@ package IP renames Sigma_Verdict.IP;
    --             | ("1" | "all") "of" (PREFIX* | "them" | "*")
    --  PREFIX* selects by name prefix; "them"/"*" select every
    --  selection (represented as an empty prefix, which Has_Prefix
-   --  treats as a match-all).  Aggregation pipes stay rejected.
+   --  treats as a match-all).
+   --
+   --  Legacy aggregation (Sigma v1, obsolete in 2.x):
+   --    condition := or "|" "count" "(" ")" ["by" FIELD {"," FIELD}]
+   --                 (">" | ">=" | "<" | "<=" | "=" | "==") NUMBER
+   --  It is parsed into N_Count and evaluates fail-closed until the
+   --  P5 state model exists.
    procedure Parse_Condition (L : in out Loader) is
       Tokens : Token_Array := [others => [others => ' ']];
       Lens   : Token_Lens := [others => 0];
@@ -2189,10 +2195,17 @@ package IP renames Sigma_Verdict.IP;
       function Tok (I : Natural) return String is
         (Tokens (I) (1 .. Lens (I)));
 
+      function Is_Sep (C : Character) return Boolean is
+        (C = ' ' or else C = '(' or else C = ')' or else C = '|'
+         or else C = ',' or else C = '>' or else C = '<'
+         or else C = '=');
+
       procedure Parse_Or (R : out Natural; Ok : out Boolean);
       procedure Parse_And (R : out Natural; Ok : out Boolean);
       procedure Parse_Unary (R : out Natural; Ok : out Boolean);
       procedure Parse_Primary (R : out Natural; Ok : out Boolean);
+      procedure Parse_Aggregation
+        (Base : Natural; R : out Natural; Ok : out Boolean);
 
       procedure Parse_Primary (R : out Natural; Ok : out Boolean) is
          Idx : Natural;
@@ -2292,6 +2305,134 @@ package IP renames Sigma_Verdict.IP;
          end if;
       end Parse_Primary;
 
+      procedure Parse_Aggregation
+        (Base : Natural; R : out Natural; Ok : out Boolean)
+      is
+         Idx         : Natural;
+         Cmp         : E.Agg_Compare := E.Agg_GT;
+         Threshold   : Natural := 0;
+         Group_Count : E.Group_Field_Count := 0;
+         Groups      : E.Group_Field_Array := [others => <>];
+      begin
+         R := 0;
+         Ok := False;
+         if Pos > Count or else Tok (Pos) /= "count" then
+            Fail (L, Load_Unknown_Condition, 0);
+            return;
+         end if;
+         Pos := Pos + 1;
+         if Pos > Count or else Tok (Pos) /= "(" then
+            Fail (L, Load_Unknown_Condition, 0);
+            return;
+         end if;
+         Pos := Pos + 1;
+         if Pos > Count or else Tok (Pos) /= ")" then
+            --  count(field) is the distinct-count form; P4b keeps
+            --  only the bare event count.
+            Fail (L, Load_Unknown_Condition, 0);
+            return;
+         end if;
+         Pos := Pos + 1;
+
+         if Pos <= Count and then Tok (Pos) = "by" then
+            Pos := Pos + 1;
+            loop
+               if Pos > Count then
+                  Fail (L, Load_Unknown_Condition, 0);
+                  return;
+               end if;
+               declare
+                  FR : constant E.Field_Result :=
+                    E.To_Field_Name (Tok (Pos));
+               begin
+                  if not FR.Ok then
+                     Fail (L, Load_Too_Long, 0);
+                     return;
+                  end if;
+                  if Group_Count = E.Max_Group_Fields then
+                     Fail (L, Load_Too_Many_Fields, 0);
+                     return;
+                  end if;
+                  Group_Count := Group_Count + 1;
+                  Groups (Group_Count) := FR.Value;
+               end;
+               Pos := Pos + 1;
+               exit when Pos > Count or else Tok (Pos) /= ",";
+               Pos := Pos + 1;
+            end loop;
+         end if;
+
+         if Pos > Count then
+            Fail (L, Load_Unknown_Condition, 0);
+            return;
+         end if;
+         declare
+            C : constant String := Tok (Pos);
+         begin
+            if C = ">" then
+               Cmp := E.Agg_GT;
+            elsif C = ">=" then
+               Cmp := E.Agg_GTE;
+            elsif C = "<" then
+               Cmp := E.Agg_LT;
+            elsif C = "<=" then
+               Cmp := E.Agg_LTE;
+            elsif C = "=" or else C = "==" then
+               Cmp := E.Agg_EQ;
+            else
+               Fail (L, Load_Unknown_Condition, 0);
+               return;
+            end if;
+         end;
+         Pos := Pos + 1;
+
+         if Pos > Count then
+            Fail (L, Load_Unknown_Condition, 0);
+            return;
+         end if;
+         declare
+            T   : constant String := Tok (Pos);
+            Acc : Natural := 0;
+            D   : Natural;
+         begin
+            if T'Length = 0 then
+               Fail (L, Load_Bad_Integer, 0);
+               return;
+            end if;
+            for I in T'Range loop
+               if T (I) not in '0' .. '9' then
+                  Fail (L, Load_Bad_Integer, 0);
+                  return;
+               end if;
+               D := Character'Pos (T (I)) - Character'Pos ('0');
+               if Acc > (Natural'Last - D) / 10 then
+                  Fail (L, Load_Bad_Integer, 0);
+                  return;
+               end if;
+               Acc := Acc * 10 + D;
+            end loop;
+            Threshold := Acc;
+         end;
+         Pos := Pos + 1;
+
+         if Pos <= Count then
+            Fail (L, Load_Unknown_Condition, 0);
+            return;
+         end if;
+         Idx := New_Node
+           (L, (Kind        => E.N_Count,
+                Base        => Base,
+                Compare     => Cmp,
+                Threshold   => Threshold,
+                Group_Count => Group_Count,
+                Groups      => Groups));
+         if L.Error /= Load_Ok then
+            return;
+         end if;
+         R := Idx;
+         Ok := True;
+      end Parse_Aggregation;
+
       procedure Parse_Unary (R : out Natural; Ok : out Boolean) is
          Inner : Natural;
          Idx   : Natural;
@@ -2379,12 +2520,16 @@ package IP renames Sigma_Verdict.IP;
    begin
       --  Tokenize on spaces, with parentheses as standalone tokens so
       --  `(selection)` and `a)and` parse without required padding.
+      --  Aggregation punctuation (`|`, comparisons, comma) is also
+      --  standalone; two-character `>=`, `<=`, `==` stay together.
       while Pos <= L.Cond_Len loop
          while Pos <= L.Cond_Len and then L.Cond (Pos) = ' ' loop
             Pos := Pos + 1;
          end loop;
          exit when Pos > L.Cond_Len;
-         if L.Cond (Pos) = '(' or else L.Cond (Pos) = ')' then
+         if L.Cond (Pos) = '(' or else L.Cond (Pos) = ')'
+           or else L.Cond (Pos) = '|' or else L.Cond (Pos) = ','
+         then
             if Count >= Max_Cond_Tokens then
                Fail (L, Load_Too_Many_Nodes, 0);
                return;
@@ -2393,12 +2538,27 @@ package IP renames Sigma_Verdict.IP;
             Lens (Count) := 1;
             Tokens (Count) (1) := L.Cond (Pos);
             Pos := Pos + 1;
+         elsif L.Cond (Pos) = '>' or else L.Cond (Pos) = '<'
+           or else L.Cond (Pos) = '='
+         then
+            if Count >= Max_Cond_Tokens then
+               Fail (L, Load_Too_Many_Nodes, 0);
+               return;
+            end if;
+            Count := Count + 1;
+            Tokens (Count) (1) := L.Cond (Pos);
+            if Pos < L.Cond_Len and then L.Cond (Pos + 1) = '=' then
+               Lens (Count) := 2;
+               Tokens (Count) (2) := '=';
+               Pos := Pos + 2;
+            else
+               Lens (Count) := 1;
+               Pos := Pos + 1;
+            end if;
          else
             Start := Pos;
             while Pos <= L.Cond_Len
-              and then L.Cond (Pos) /= ' '
-              and then L.Cond (Pos) /= '('
-              and then L.Cond (Pos) /= ')'
+              and then not Is_Sep (L.Cond (Pos))
             loop
                Pos := Pos + 1;
             end loop;
@@ -2425,8 +2585,20 @@ package IP renames Sigma_Verdict.IP;
          return;
       end if;
       if Pos <= Count then
-         Fail (L, Load_Unknown_Condition, 0);
-         return;
+         if Tok (Pos) /= "|" then
+            Fail (L, Load_Unknown_Condition, 0);
+            return;
+         end if;
+         Pos := Pos + 1;
+         declare
+            Agg : Natural;
+         begin
+            Parse_Aggregation (Root, Agg, Ok);
+            if not Ok then
+               return;
+            end if;
+            Root := Agg;
+         end;
       end if;
       L.Rule.Root := Root;
    end Parse_Condition;

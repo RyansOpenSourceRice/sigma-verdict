@@ -1,0 +1,8 @@
+title: Legacy bare event count
+logsource:
+  product: windows
+  service: security
+detection:
+  sel_a:
+    EventID: 4728
+  condition: sel_a | count() > 2

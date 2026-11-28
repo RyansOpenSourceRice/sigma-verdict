@@ -1,8 +1,8 @@
-title: Aggregation condition refusal test
+title: Legacy aggregation with group-by
 logsource:
   product: windows
   service: security
 detection:
   sel_a:
     EventID: 4728
-  condition: count() by User > 5
+  condition: sel_a | count() by User > 5

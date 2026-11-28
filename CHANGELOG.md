@@ -9,7 +9,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Condition grammar (P4a): parentheses (including adjacent to
   identifiers), `1 of them` / `all of them`, and `1 of *` / `all of *`.
   `not` now binds a parenthesized group; name-prefix selectors keep
-  working. Aggregation `count()` and `near` remain fail-closed.
+  working.
+- Legacy Sigma v1 aggregation (P4b): `base | count() [by F {, F}] cmp N`
+  now loads into `N_Count` with the base condition, up to four group
+  fields, comparator and threshold. `Evaluate` stays fail-closed
+  (`Error_Unsupported_Condition`) until the P5 state model.
+  `count(field)` and `near` remain loader-rejected.
 - `fieldref` and `expand` (P3b), end to end: `fieldref` compares
   two event fields at match time (text through the anchor
   matchers, int==int only without them; missing targets and type

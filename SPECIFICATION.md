@@ -11,9 +11,13 @@
 - Public API stability is NOT promised before 0.1.0.
 - Condition grammar (P4a): parentheses (with or without padding),
   `1 of them` / `all of them`, and `1 of *` / `all of *` evaluate;
-  `not` binds a parenthesized group. Aggregation `count()` and `near`
-  stay fail-closed (loader-rejected; hand-built nodes answer
-  `Unsupported`).
+  `not` binds a parenthesized group.
+- Legacy aggregation (P4b): `base | count() [by F {, F}] cmp N`
+  loads into an `N_Count` node carrying the base condition, up to four
+  group fields, comparator and threshold. `Evaluate` answers
+  `Error_Unsupported_Condition` until the P5 state model can count
+  across events. Distinct `count(field)` and `near` remain
+  loader-rejected.
 - `Field_Name` carries `Dynamic_Predicate (Length <= Max_Field_Length)`:
   only constructor-built names are valid; out-of-range `Length` fails
   fast instead of producing unprovable slices.
@@ -48,8 +52,9 @@
 | Malformed `expand` templates (unterminated `%`, empty/invalid `%name%`) | `Load_Bad_Value` | — |
 | `expand` × pattern substitution (runtime text cannot precompile) | `Load_Unsupported_Chain` (refused chain; growth item, see below) | growing |
 | Conditions: `AND`/`OR`/`NOT`, `1 of`/`all of` (`name_*`, `them`, `*`), parens | evaluate | — |
-| Aggregation `count() by` and bare `count()` | `Unsupported` (reserved `N_Count`) | P5 state model |
-| `near` | `Unsupported` (deferred, not opposed) | — |
+| Legacy aggregation `base \| count() [by F {, F}] cmp N` | loads to `N_Count`; `Evaluate` `Unsupported` | P5 evaluation |
+| Distinct `count(field)` | `Load_Unknown_Condition` (P4b subset) | — |
+| `near` | `Load_Unknown_Condition` (deferred, not opposed) | — |
 | Correlations | out of scope | P5 (new stateful generic) |
 
 ## Growing pattern subset (P3a transparency log)
