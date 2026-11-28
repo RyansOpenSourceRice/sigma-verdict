@@ -12,6 +12,10 @@
 - `Field_Name` carries `Dynamic_Predicate (Length <= Max_Field_Length)`:
   only constructor-built names are valid; out-of-range `Length` fails
   fast instead of producing unprovable slices.
+- `Find_Placeholder` carries
+  `Post => Find_Placeholder'Result <= Map.Count` so callers can index
+  `Map.Entries` at contract level (no behaviour change; the function
+  already returned 0 or a valid entry).
 
 ## Subset table (Sigma 2.x target; see ROADMAP.md for phases)
 
@@ -32,7 +36,12 @@
 | `re`/glob over integers, mixed int/text pattern lists | `Load_Bad_Value` | — |
 | `cased` + `re|i`, patterns + views/comparisons/cidr, duplicate pattern sources | `Unsupported` (refused chain) | — |
 | Literal backslash escapes in plain values (`\*` `\?` `\\`) | unescaped at load (`a\*b` denotes `a*b`) | — |
-| `fieldref`, `expand` | `Unsupported` | P3b |
+| `fieldref` (single target; bare/anchor matchers; int==int; missing target or type mix is a clean non-match) | evaluate | — |
+| `fieldref` with pattern sources, views, comparisons, cidr, or lists | `Load_Unsupported_Chain` (refused chain) | — |
+| `expand` over literal matchers, scalar or text list (`%name%` from caller map; unknown name is match-time `Unsupported`; a span-free list item is a degenerate template matching itself) | evaluate | — |
+| `expand` with pattern sources, views, comparisons, cidr (scalar or list), or over an integer-only list | `Load_Unsupported_Chain` (refused chain) | — |
+| Malformed `expand` templates (unterminated `%`, empty/invalid `%name%`) | `Load_Bad_Value` | — |
+| `expand` × pattern substitution (runtime text cannot precompile) | `Load_Unsupported_Chain` (refused chain; growth item, see below) | growing |
 | Conditions: `AND`/`OR`/`NOT`, `1 of`/`all of`, parens, `count()` | parens/`count()` `Unsupported` | P4 |
 | `near` | `Unsupported` (deferred, not opposed) | — |
 | Correlations | out of scope | P5 (new stateful generic) |
@@ -49,6 +58,34 @@ stops. Each entry is a commit to build out, not a permanent refusal:
   invalid `{n,m}` forms read literally (`a{2,1}` matches `a{2,1}`);
   unmatched `)` reads literally; `$` also matches before a final
   LF (PCRE `$` semantics, with and without `m`).
+- `expand` × pattern: substituting runtime placeholder text into a
+  pattern needs a match-time compiler, which would drag pattern
+  parsing into the proven core. Refused loudly until that path
+  exists; literal-matcher `expand` covers the common rules meanwhile.
+
+## Placeholder lexical rules (`expand`)
+
+- A placeholder is `%name%` where `name` is 1..Max_Field_Length
+  characters of `[A-Za-z0-9_]`. The map is caller-owned and passed
+  per `Evaluate` call (D1: the library stays stateless); a
+  well-formed name absent from the map is match-time
+  `Error_Unsupported_Modifier`, never a silent miss.
+- A `%` that cannot open a valid placeholder (lone `%`, a name
+  with other characters, an unterminated span) fails load with
+  `Load_Bad_Value`, except a bare `%` with no alphanumeric run
+  after it, which stays literal. There is no `%` escape: `\%`
+  keeps the backslash and the `%` still opens a span.
+- One placeholder maps to 1..Max_Placeholder_Values texts;
+  matching ORs over the values. Several multi-valued placeholders
+  in one value combine up to Max_Values_Per_Sel alternatives;
+  beyond that the match answers `Unsupported` instead of dropping
+  combinations silently. An empty value list is a clean non-match.
+- An `expand` list follows the generic list rules on top of the
+  template check: every item must be template-shaped (span-free
+  items are degenerate templates matching themselves), an
+  integer-only list is refused (`Load_Unsupported_Chain` — there
+  is no text to substitute into), and a mixed int/text list stays
+  `Load_Bad_Integer`.
 
 ## Changing this file
 Any public API change requires a `SPECIFICATION.md` delta entry plus

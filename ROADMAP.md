@@ -72,12 +72,17 @@ load. As built: boundary compiles to variable-length NFA bytecode
 entry jump, over-budget aborts as `Load_Too_Long`); the core
 executes one left-to-right pass with per-access guards.
 
-## P3b — `fieldref` + `expand` (shaped, not started)
+## P3b — `fieldref` + `expand` (built)
 Match-time equality against another event field (`fieldref`;
 missing field is a clean non-match) and `%name%` substitution from
 a caller-owned placeholder map (`expand`, D1-consistent; unknown
 placeholder is `Unsupported`). Both reuse the P3a match path, so
-P3b is wiring plus tests, not new proof machinery.
+P3b is wiring plus tests, not new proof machinery. As built:
+anchor matchers compose with `fieldref` (the target's runtime text
+runs through them; int==int otherwise), `expand` lists validate
+each item (span-free items match literally), and ref/exp mixes with
+patterns, views, comparisons, cidr, or (for `fieldref`) lists are
+loader-refused; malformed templates are `Load_Bad_Value`.
 
 ## P4 — Condition grammar
 Parentheses, `NOT` binding, `1 of them` / `all of them`, generalized

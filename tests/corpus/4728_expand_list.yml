@@ -1,0 +1,11 @@
+title: Expand template list test
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID: 4728
+    CommandLine|expand:
+      - '%Tool% /sekurlsa'
+      - 'benign fallback'
+  condition: selection

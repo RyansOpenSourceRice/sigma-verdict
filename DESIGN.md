@@ -47,8 +47,8 @@ YAML text --[boundary, SPARK off]--> Compiled_Rule --[core, SPARK Silver]--> Eva
   (`windash`, `wide`/`utf16`/`utf16be`, `base64`, `base64offset`).
   Chains with several matchers fail closed (no silent shadowing);
   `exists` loads only standalone with a boolean value (`Load_Bad_Value`
-  otherwise). Everything else (`re`, wildcards, `cidr`, comparisons,
-  `fieldref`, `expand`, `near`, `aggregation`) answers
+  otherwise). Everything else (`near`, `aggregation`, and ref/exp
+  mixes with patterns, views, comparisons, or cidr) answers
   `Error_Unsupported_*` — fail-closed, never silently ignored.
 - Value views are derived in the boundary (auditable, SPARK off);
   the core matches over the derived bytes with the existing linear
@@ -120,6 +120,18 @@ future external library replaces two files (`sigma_verdict-ip.ads`
   the same 4/16-byte + prefix representation, SPARK Silver-clean so
   the core proof holds. Graduation to a standalone Alire crate is an
   explicit non-goal for now (see ROADMAP).
+
+## Proof shape
+`proof/spark_core.gpr` proves the core at Silver level 2.
+`sigma_verdict-defaults.ads` and `sigma_verdict-engine.adb` are
+analysed with `--no-inlining`: inlining the recursive `Eval_Node`
+graph expands `Match_Field` -> `Text_Matches` -> windash/`expand`
+into one Why3 formula that passes 6 GiB and OOMs `gnat2why` before
+any prover runs. At contract level the same checks prove in well
+under a second and peak below 1 GiB. `sigma_verdict-ip.adb` keeps
+inlining (it is small and relies on slice bounds). `scripts/prove.sh`
+runs flow then Silver with a timestamped log, a memory-sample log,
+`-j1`, and Why3 session reuse, so an interrupted run resumes.
 
 ## Non-goals
 `re`/wildcard matching (needs Thompson NFA Pike VM, like

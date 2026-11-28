@@ -10,7 +10,10 @@
    --  the structural flags (`all` conjunction, `exists` presence),
    --  the numeric comparisons, CIDR prefix matching, the P3a NFA
    --  pattern engine (glob with implicit wildcards plus the spec
-   --  PCRE subset, executed on a step-fuelled Pike VM), and the
+   --  PCRE subset, executed on a single-pass Pike VM), the P3b
+   --  reference modifiers (`fieldref` equality against another event
+   --  field, `expand` substitution from a caller-owned placeholder
+   --  map through the existing literal matchers), and the
    --  condition evaluator (AND/OR/NOT plus "1 of"/"all of").
 --
 --  The AST deliberately carries the FULL Sigma surface: the complete
@@ -42,9 +45,11 @@ generic
    Max_Event_Fields        : Positive := Limits.Default_Event_Fields;
    Max_Condition_Nodes     : Positive := Limits.Default_Condition_Nodes;
     Max_Modifiers_Per_Field : Positive := Limits.Default_Modifiers_Per_Field;
-    Max_Pattern_Length      : Positive := Limits.Default_Pattern_Length;
-    Max_Pattern_Code        : Positive := Limits.Default_Pattern_Code;
-    Max_View_Length         : Positive := Limits.Default_View_Length;
+     Max_Pattern_Length      : Positive := Limits.Default_Pattern_Length;
+     Max_Pattern_Code        : Positive := Limits.Default_Pattern_Code;
+     Max_View_Length         : Positive := Limits.Default_View_Length;
+     Max_Placeholders        : Positive := Limits.Default_Placeholders;
+     Max_Placeholder_Values  : Positive := Limits.Default_Placeholder_Values;
 package Sigma_Verdict.Engine with SPARK_Mode is
 
    ----------------
@@ -191,17 +196,22 @@ package Sigma_Verdict.Engine with SPARK_Mode is
    --  First view token in the chain, or Mod_None when there is none.
 
     function Chain_Supported (Set : Modifier_Set) return Boolean;
-    --  True iff the chain holds at most one operator token — one
-    --  text matcher (bare/contains/startswith/endswith), one
-    --  comparison (gt/gte/lt/lte), one cidr, or one pattern source
-    --  (`re` plus any distinct i/m/s subflags, or the reserved
-    --  wildcard token) — plus at most one view token, plus flags.
-    --  Anchor matchers compose with patterns (contains narrows to a
-    --  search, startswith/endswith to one-sided anchoring); anything
-    --  else mixed with an operator fails closed: several matchers,
-    --  several pattern sources, patterns with views/comparisons/
-    --  cidr, comparisons/cidr with anything but `all`, `cased`
-    --  against `re|i`. Unknown tokens always fail closed.
+     --  True iff the chain holds at most one operator token — one
+     --  text matcher (bare/contains/startswith/endswith), one
+     --  comparison (gt/gte/lt/lte), one cidr, one pattern source
+     --  (`re` plus any distinct i/m/s subflags, or the reserved
+     --  wildcard token), or one reference (`fieldref` target lookup,
+     --  `expand` template substitution) — plus at most one view
+     --  token, plus flags. Anchor matchers compose with patterns
+     --  (contains narrows to a search, startswith/endswith to
+     --  one-sided anchoring) and with references (the matcher runs
+     --  against the referenced or substituted text); references
+     --  never mix with each other, with pattern sources, views,
+     --  comparisons, or cidr. Anything else mixed with an operator
+     --  fails closed: several matchers, several pattern sources,
+     --  patterns with views/comparisons/cidr, comparisons/cidr with
+     --  anything but `all`, `cased` against `re|i`. Unknown tokens
+     --  always fail closed.
 
     function Comparison_Of (Set : Modifier_Set) return Modifier_Kind;
     --  First comparison token in the chain, or Mod_None.
@@ -475,8 +485,55 @@ package Sigma_Verdict.Engine with SPARK_Mode is
       Count  : Event_Field_Count := 0;
    end record;
 
-   function Can_Add_Event_Field (E : Event_Record) return Boolean is
-     (E.Count < Max_Event_Fields);
+    function Can_Add_Event_Field (E : Event_Record) return Boolean is
+      (E.Count < Max_Event_Fields);
+
+   -------------------
+   --  Placeholders --
+   -------------------
+
+   --  Caller-owned `%name%` substitution map for `expand` (P3b, D1:
+   --  the library stays stateless; the caller passes the map per
+   --  Evaluate call, defaulting to empty). Names reuse Field_Name;
+   --  values reuse Value_Text. One name maps to
+   --  1 .. Max_Placeholder_Values texts; matching ORs over the
+   --  values, even under `all` (one value's alternatives are one
+   --  value's alternatives).
+   subtype Placeholder_Value_Count is
+     Natural range 0 .. Max_Placeholder_Values;
+   type Placeholder_Value_Array is
+     array (1 .. Max_Placeholder_Values) of Value_Text;
+
+   type Placeholder_Entry is record
+      Name        : Field_Name := (Length => 0, Data => [others => ' ']);
+      Values      : Placeholder_Value_Array := [others => <>];
+      Value_Count : Placeholder_Value_Count := 0;
+   end record;
+
+   subtype Placeholder_Count is Natural range 0 .. Max_Placeholders;
+   type Placeholder_Array is
+     array (1 .. Max_Placeholders) of Placeholder_Entry;
+
+   type Placeholder_Map is record
+      Entries : Placeholder_Array := [others => <>];
+      Count   : Placeholder_Count := 0;
+   end record;
+
+   Empty_Placeholders : constant Placeholder_Map :=
+     (Count => 0, Entries => [others => <>]);
+
+   function Find_Placeholder
+     (Map : Placeholder_Map; Name : Field_Name) return Natural
+   with Post => Find_Placeholder'Result <= Map.Count;
+   --  1-based entry index, or 0 when Name is absent from the map.
+
+   procedure Add_Placeholder
+     (Map : in out Placeholder_Map; Name : Field_Name;
+      Value : Value_Text; Ok : out Boolean);
+   --  Appends Value to Name's list, creating the entry when absent
+   --  and room remains. Ok = False when the map or the entry's
+   --  value list is full. Harness helper for building caller maps
+   --  in tests and applications; the core only ever reads the map.
 
    ----------------
    --  Evaluation --
@@ -496,8 +553,14 @@ package Sigma_Verdict.Engine with SPARK_Mode is
    --  Selector prefix test used by "1 of X*" / "all of X*".
    function Has_Prefix (Name, Prefix : Field_Name) return Boolean;
 
-   --  Fail-closed: any Unsupported anywhere in the tree yields
-   --  (Matched => False, Error => ...) even if another branch matches.
-   function Evaluate (Rule : Compiled_Rule; Event : Event_Record) return Eval_Result;
+    --  Fail-closed: any Unsupported anywhere in the tree yields
+    --  (Matched => False, Error => ...) even if another branch matches.
+    --  Placeholders carries the caller-owned `expand` map (D1); it
+    --  defaults to empty, under which every `expand` chain answers
+    --  Error_Unsupported_Modifier (unknown placeholder).
+    function Evaluate
+      (Rule : Compiled_Rule; Event : Event_Record;
+       Placeholders : Placeholder_Map := Empty_Placeholders)
+       return Eval_Result;
 
 end Sigma_Verdict.Engine;

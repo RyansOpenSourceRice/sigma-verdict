@@ -1,0 +1,9 @@
+title: Field reference comparison refusal test
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID: 4728
+    CommandLine|fieldref|gte: 5
+  condition: selection

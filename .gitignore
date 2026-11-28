@@ -8,6 +8,7 @@
 obj/
 lib/
 bin/
+proof/logs/
 alire/
 config/
 *.lexch

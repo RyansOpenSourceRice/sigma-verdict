@@ -51,26 +51,35 @@ procedure Yaml_Smoke is
      (Id      : Integer;
       Cmd     : String;
       Has_Cmd : Boolean := True;
-      Ip      : String := "")
+      Ip      : String := "";
+      Parent  : String := "")
    is
+      Slot : Positive := 1;
    begin
-      Event.Count :=
-        1 + (if Has_Cmd then 1 else 0) + (if Ip'Length > 0 then 1 else 0);
+      Event.Count := 1;
       Event.Fields (1).Name := To_Field_Name ("EventID").Value;
       Event.Fields (1).Value := (Kind => V_Int, Int_Value => Id);
       if Has_Cmd then
-         Event.Fields (2).Name := To_Field_Name ("CommandLine").Value;
-         Event.Fields (2).Value :=
+         Slot := Slot + 1;
+         Event.Fields (Slot).Name := To_Field_Name ("CommandLine").Value;
+         Event.Fields (Slot).Value :=
            (Kind => V_Text, Text_Value => To_Event_Text (Cmd).Value);
+         Event.Count := Event.Count + 1;
       end if;
       if Ip'Length > 0 then
-         declare
-            Slot : constant Positive := (if Has_Cmd then 3 else 2);
-         begin
-            Event.Fields (Slot).Name := To_Field_Name ("SourceIp").Value;
-            Event.Fields (Slot).Value :=
-              (Kind => V_Text, Text_Value => To_Event_Text (Ip).Value);
-         end;
+         Slot := Slot + 1;
+         Event.Fields (Slot).Name := To_Field_Name ("SourceIp").Value;
+         Event.Fields (Slot).Value :=
+           (Kind => V_Text, Text_Value => To_Event_Text (Ip).Value);
+         Event.Count := Event.Count + 1;
+      end if;
+      if Parent'Length > 0 then
+         Slot := Slot + 1;
+         Event.Fields (Slot).Name :=
+           To_Field_Name ("ParentCommandLine").Value;
+         Event.Fields (Slot).Value :=
+           (Kind => V_Text, Text_Value => To_Event_Text (Parent).Value);
+         Event.Count := Event.Count + 1;
       end if;
    end Set_Event;
 
@@ -350,6 +359,82 @@ begin
    Check (R.Error = Error_Unsupported_Modifier and then not R.Matched,
           "pattern view unsupported");
 
+   --  ---- P3b: fieldref + expand, end to end ----
+
+   --  fieldref compares two event fields for equality; a missing
+   --  target is a clean miss, never an error.
+   Load_File ("tests/corpus/4728_fieldref.yml");
+   Set_Event (4728, "whoami", Parent => "whoami");
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then R.Matched, "fieldref e2e equal");
+   Set_Event (4728, "whoami", Parent => "other");
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then not R.Matched,
+          "fieldref e2e differ");
+   Set_Event (4728, "whoami");
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then not R.Matched,
+          "fieldref e2e missing target");
+
+   --  Anchor matchers compose with fieldref: the target's runtime
+   --  text runs through contains here.
+   Load_File ("tests/corpus/4728_fieldref_contains.yml");
+   Set_Event (4728, "run whoami now", Parent => "whoami");
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then R.Matched,
+          "fieldref contains e2e hit");
+   Set_Event (4728, "run office now", Parent => "whoami");
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then not R.Matched,
+          "fieldref contains e2e miss");
+
+   --  expand substitutes the caller-owned placeholder map; an
+   --  unknown name fails closed at match time.
+   Load_File ("tests/corpus/4728_expand.yml");
+   declare
+      Map : Placeholder_Map := Empty_Placeholders;
+      Ok  : Boolean;
+   begin
+      Add_Placeholder (Map, To_Field_Name ("Tool").Value,
+                       To_Value_Text ("mimikatz").Value, Ok);
+      Check (Ok, "expand map add");
+      Set_Event (4728, "run mimikatz here");
+      R := Evaluate (Rule, Event, Map);
+      Check (R.Error = Error_None and then R.Matched, "expand e2e hit");
+      Set_Event (4728, "run office here");
+      R := Evaluate (Rule, Event, Map);
+      Check (R.Error = Error_None and then not R.Matched,
+             "expand e2e miss");
+      Set_Event (4728, "run mimikatz here");
+      R := Evaluate (Rule, Event);
+      Check (R.Error = Error_Unsupported_Modifier and then not R.Matched,
+             "expand e2e unknown name");
+   end;
+
+   --  expand over a list: any template may match; a span-free item
+   --  is a degenerate template matching itself.
+   Load_File ("tests/corpus/4728_expand_list.yml");
+   declare
+      Map : Placeholder_Map := Empty_Placeholders;
+      Ok  : Boolean;
+   begin
+      Add_Placeholder (Map, To_Field_Name ("Tool").Value,
+                       To_Value_Text ("mimikatz").Value, Ok);
+      Check (Ok, "expand list map add");
+      Set_Event (4728, "mimikatz /sekurlsa");
+      R := Evaluate (Rule, Event, Map);
+      Check (R.Error = Error_None and then R.Matched,
+             "expand list e2e first");
+      Set_Event (4728, "benign fallback");
+      R := Evaluate (Rule, Event, Map);
+      Check (R.Error = Error_None and then R.Matched,
+             "expand list e2e literal");
+      Set_Event (4728, "something else");
+      R := Evaluate (Rule, Event, Map);
+      Check (R.Error = Error_None and then not R.Matched,
+             "expand list e2e miss");
+   end;
+
    --  Loader rejections for malformed or out-of-subset patterns.
    Load_File ("tests/corpus/4728_re_paren.yml", Load_Bad_Value);
    Ada.Text_IO.Put_Line ("rejected: unbalanced paren");
@@ -364,6 +449,17 @@ begin
    Ada.Text_IO.Put_Line ("rejected: regex integer list");
    Load_File ("tests/corpus/4728_re_mixed.yml", Load_Bad_Integer);
    Ada.Text_IO.Put_Line ("rejected: regex mixed list");
+   Load_File ("tests/corpus/4728_fieldref_chain.yml",
+              Load_Unsupported_Chain);
+   Ada.Text_IO.Put_Line ("rejected: fieldref chain");
+   Load_File ("tests/corpus/4728_fieldref_list.yml",
+              Load_Unsupported_Chain);
+   Ada.Text_IO.Put_Line ("rejected: fieldref list");
+   Load_File ("tests/corpus/4728_expand_re.yml",
+              Load_Unsupported_Chain);
+   Ada.Text_IO.Put_Line ("rejected: expand regex chain");
+   Load_File ("tests/corpus/4728_expand_bad.yml", Load_Bad_Value);
+   Ada.Text_IO.Put_Line ("rejected: unterminated placeholder");
 
    Ada.Text_IO.Put_Line ("yaml_smoke: matched as expected");
 end Yaml_Smoke;

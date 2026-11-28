@@ -1499,7 +1499,52 @@ package IP renames Sigma_Verdict.IP;
       end case;
    end Map_Pattern_Fail;
 
-   procedure Add_Scalar_Field
+    function Template_Shape_Ok (Text : String) return Boolean is
+      --  `%name%` span check for `expand` templates (SPEC P3b
+      --  "Placeholder lexical rules"): a `%` immediately followed by
+      --  a name character opens a span that must close over
+      --  1 .. Max_Field_Length `[A-Za-z0-9_]` characters, else the
+      --  template is malformed (Load_Bad_Value). Any other `%`
+      --  (trailing, `%%`, `%` before punctuation) stays literal,
+      --  matching the core's literal fallback for hand-built rules.
+      --  There is no `%` escape: `\%` keeps the backslash (values
+      --  store raw, like patterns) and the `%` still opens a span.
+      P : Natural := Text'First;
+    begin
+      while P <= Text'Last loop
+         if Text (P) = '%'
+           and then P < Text'Last
+           and then Text (P + 1) in 'A' .. 'Z' | 'a' .. 'z'
+                                      | '0' .. '9' | '_'
+         then
+            declare
+               Q : Natural := P + 1;
+               N : Natural := 0;
+            begin
+               while Q <= Text'Last
+                 and then Text (Q) in 'A' .. 'Z' | 'a' .. 'z'
+                                                | '0' .. '9' | '_'
+               loop
+                  N := N + 1;
+                  Q := Q + 1;
+                  exit when N > Limits.Default_Field_Length;
+               end loop;
+               if N > Limits.Default_Field_Length
+                 or else Q > Text'Last
+                 or else Text (Q) /= '%'
+               then
+                  return False;
+               end if;
+               P := Q + 1;
+            end;
+         else
+            P := P + 1;
+         end if;
+      end loop;
+      return True;
+    end Template_Shape_Ok;
+
+    procedure Add_Scalar_Field
      (L       : in out Loader;
       Sel     : Natural;
       Key     : String;
@@ -1515,6 +1560,8 @@ package IP renames Sigma_Verdict.IP;
       VT    : E.Modifier_Kind;
       CT    : E.Modifier_Kind;
       Has_CIDR : Boolean;
+      Has_Ref  : Boolean;
+      Has_Exp  : Boolean;
       VW    : E.Single_View;
       Fatal : Boolean;
    begin
@@ -1544,6 +1591,8 @@ package IP renames Sigma_Verdict.IP;
          Append_Field (L, Sel, F, Loc);
          return;
       end if;
+      Has_Ref := E.Has_Modifier (Mods, E.Mod_Fieldref);
+      Has_Exp := E.Has_Modifier (Mods, E.Mod_Expand);
       Wants_Pattern := False;
       for I in 1 .. Mods.Count loop
          if Mods.Items (I) in E.Mod_Re | E.Mod_Re_I | E.Mod_Re_M
@@ -1552,10 +1601,15 @@ package IP renames Sigma_Verdict.IP;
             Wants_Pattern := True;
          end if;
       end loop;
-      if not Wants_Pattern and then Has_Wildcard (Text) then
+      if not Wants_Pattern and then not Has_Ref and then not Has_Exp
+        and then Has_Wildcard (Text)
+      then
          --  Implicit wildcards: an unescaped '*' or '?' in a plain
          --  value already means wildcard in Sigma, so the value
          --  routes to the pattern path even without an `re` token.
+         --  Reference/expansion values are structural text (a target
+         --  name / a `%name%` template), so wildcard-shaped spans in
+         --  them stay literal and match only themselves.
          Wants_Pattern := True;
       end if;
       VT := E.View_Token (Mods);
@@ -1566,6 +1620,63 @@ package IP renames Sigma_Verdict.IP;
          --  refused here rather than guessed at (core gate agrees).
          Fail (L, Load_Unsupported_Chain, Loc);
          return;
+      end if;
+      if Has_Ref or else Has_Exp then
+         --  Reference/expansion values are structural text (a target
+         --  field name / a `%name%` template): they never compile
+         --  patterns, derive views, compare numerically, or parse
+         --  networks, and they never take the plain-integer path
+         --  (a numeric-looking target/template still names text).
+         --  The core gate refuses the same mixes at match time;
+         --  the loader fails them here (SPEC P3b rows).
+         if Has_Ref and then Has_Exp then
+            Fail (L, Load_Unsupported_Chain, Loc);
+            return;
+         end if;
+         if Wants_Pattern or else VT /= E.Mod_None
+           or else CT /= E.Mod_None or else Has_CIDR
+         then
+            Fail (L, Load_Unsupported_Chain, Loc);
+            return;
+         end if;
+         if Has_Ref then
+            declare
+               FN : constant E.Field_Result := E.To_Field_Name (Text);
+               V  : E.Value_Result;
+            begin
+               if not FN.Ok or else FN.Value.Length = 0 then
+                  Fail (L, Load_Bad_Value, Loc);
+                  return;
+               end if;
+               V := E.To_Value_Text (Text);
+               if not V.Ok then
+                  Fail (L, Load_Too_Long, Loc);
+                  return;
+               end if;
+               F := (Field => Field, Modifiers => Mods,
+                     Expected => (Kind => E.E_Text, Single => V.Value),
+                     Views => (others => <>));
+               Append_Field (L, Sel, F, Loc);
+               return;
+            end;
+         end if;
+         if not Template_Shape_Ok (Text) then
+            Fail (L, Load_Bad_Value, Loc);
+            return;
+         end if;
+         declare
+            V : constant E.Value_Result := E.To_Value_Text (Text);
+         begin
+            if not V.Ok then
+               Fail (L, Load_Too_Long, Loc);
+               return;
+            end if;
+            F := (Field => Field, Modifiers => Mods,
+                  Expected => (Kind => E.E_Text, Single => V.Value),
+                  Views => (others => <>));
+            Append_Field (L, Sel, F, Loc);
+            return;
+         end;
       end if;
       if CT /= E.Mod_None then
          --  Comparisons need a bare integer. Quoted text stays text
@@ -1772,6 +1883,8 @@ package IP renames Sigma_Verdict.IP;
       VT    : E.Modifier_Kind;
       CT    : E.Modifier_Kind;
       Has_CIDR : Boolean;
+      Has_Ref  : Boolean;
+      Has_Exp  : Boolean;
       VW    : E.Single_View;
       Fatal : Boolean;
    begin
@@ -1789,6 +1902,8 @@ package IP renames Sigma_Verdict.IP;
       VT := E.View_Token (Mods);
       CT := E.Comparison_Of (Mods);
       Has_CIDR := E.Has_Modifier (Mods, E.Mod_CIDR);
+      Has_Ref := E.Has_Modifier (Mods, E.Mod_Fieldref);
+      Has_Exp := E.Has_Modifier (Mods, E.Mod_Expand);
       if CT /= E.Mod_None and then Has_CIDR then
          Fail (L, Load_Unsupported_Chain, Loc);
          return;
@@ -1815,6 +1930,55 @@ package IP renames Sigma_Verdict.IP;
       if VT /= E.Mod_None and then F.List_Has_Int then
          --  Views derive from text; a view over integers is malformed.
          Fail (L, Load_Bad_Value, Loc);
+         return;
+      end if;
+      if Has_Ref or else Has_Exp then
+         --  `fieldref` names one target field, never a list (SPEC
+         --  P3b); `expand` lists carry one template per item. Both
+         --  refuse patterns, views, comparisons, and networks here
+         --  (the core gate agrees); integers are not templates, so
+         --  an integer list under `expand` is refused rather than
+         --  compared numerically behind the author's back.
+         if Has_Ref or else E.Has_Re_Modifier (Mods)
+           or else VT /= E.Mod_None or else CT /= E.Mod_None
+           or else Has_CIDR
+           or else (Has_Exp and then F.List_Has_Int)
+         then
+            Fail (L, Load_Unsupported_Chain, Loc);
+            return;
+         end if;
+         for I in 1 .. F.List_Count loop
+            if not Template_Shape_Ok
+              (F.List_Items (I).Data (1 .. F.List_Items (I).Length))
+            then
+               Fail (L, Load_Bad_Value, Loc);
+               return;
+            end if;
+         end loop;
+         FC := (Field => Field, Modifiers => Mods,
+                Expected => (Kind => E.E_Text_List,
+                             Items => [others =>
+                               (Length => 0, Data => [others => ' '])],
+                             Count => 0),
+                Views => (others => <>));
+         FC.Expected.Count := F.List_Count;
+         for I in 1 .. F.List_Count loop
+            declare
+               Raw : constant String :=
+                 F.List_Items (I).Data (1 .. F.List_Items (I).Length);
+               V   : constant E.Value_Result := E.To_Value_Text (Raw);
+            begin
+               if not V.Ok then
+                  Fail (L, Load_Too_Long, Loc);
+                  return;
+               end if;
+               FC.Expected.Items (I) := V.Value;
+            end;
+         end loop;
+         Append_Field (L, F.Sel_Index, FC, Loc);
+         F.List_Count := 0;
+         F.List_Has_Int := False;
+         F.List_Has_Txt := False;
          return;
       end if;
       if E.Has_Re_Modifier (Mods) or else List_Has_Wildcard (F) then

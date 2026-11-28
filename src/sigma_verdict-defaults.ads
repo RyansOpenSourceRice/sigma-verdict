@@ -24,6 +24,8 @@ package Sigma_Verdict.Defaults with SPARK_Mode is
       Max_Modifiers_Per_Field => Limits.Default_Modifiers_Per_Field,
        Max_Pattern_Length      => Limits.Default_Pattern_Length,
        Max_Pattern_Code        => Limits.Default_Pattern_Code,
-       Max_View_Length         => Limits.Default_View_Length);
+       Max_View_Length         => Limits.Default_View_Length,
+       Max_Placeholders        => Limits.Default_Placeholders,
+       Max_Placeholder_Values  => Limits.Default_Placeholder_Values);
 
 end Sigma_Verdict.Defaults;

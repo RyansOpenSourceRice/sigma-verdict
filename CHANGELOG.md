@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 ### Added
+- `fieldref` and `expand` (P3b), end to end: `fieldref` compares
+  two event fields at match time (text through the anchor
+  matchers, int==int only without them; missing targets and type
+  mixes are clean non-matches), `expand` substitutes `%name%`
+  templates from a caller-owned placeholder map (unknown names
+  fail closed at match time; multi-valued names OR, capped at
+  Max_Values_Per_Sel combinations). New public surface:
+  `Placeholder_Map`/`Empty_Placeholders`/`Add_Placeholder`,
+  `Max_Placeholders`/`Max_Placeholder_Values`, `Mod_Fieldref`/
+  `Mod_Expand`; loader refuses ref/exp mixes with patterns,
+  views, comparisons, cidr, and lists (`fieldref`) or integer
+  lists (`expand`) as `Load_Unsupported_Chain`, and malformed
+  templates as `Load_Bad_Value`.
 - Wildcards and regex (P3a), end to end: implicit unescaped `*`/`?`
   route plain values to the pattern path (bare glob full-matches,
   `contains`/`startswith`/`endswith` tighten anchoring); `re`
@@ -41,6 +54,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   capacity. Canonical pySigma 2.1.0 tokens only: `utf16le` now loads
   as `Load_Unknown_Modifier`; views over integers are `Load_Bad_Value`.
 ### Fixed
+- Silver level 2 now proves end to end. Inlining the recursive
+  `Eval_Node` graph built a >6 GiB Why3 formula and OOM-killed
+  `gnat2why` before any prover ran; the engine instance is now
+  analysed with `--no-inlining` (see `proof/spark_core.gpr` and
+  DESIGN.md "Proof shape"). Closed the contract gaps this exposed:
+  `Windash_Consume` needs `Start <= H'Length`, `Find_Field` and
+  `Find_Placeholder` bound their result by `Count`, and
+  `Append_Literal`/`Match_Expanded` carry the loop invariants their
+  array writes need. `Find_Placeholder` gains a public `Post` (see
+  SPECIFICATION.md). `scripts/prove.sh` runs flow + Silver with
+  timestamped and memory-sample logs and resumes from Why3 sessions;
+  `scripts/verify.sh` now includes it.
 - YAML list values now accumulate on the owning selection frame
   (scalars arrive while the sequence's skip frame is on top) and
   `Add_List_Item` converts before counting: previously every YAML

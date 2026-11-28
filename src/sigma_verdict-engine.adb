@@ -253,8 +253,10 @@ package body Sigma_Verdict.Engine with SPARK_Mode is
        Seen_Re_I    : Boolean := False;
        Seen_Re_M    : Boolean := False;
        Seen_Re_S    : Boolean := False;
-       Seen_Wild    : Boolean := False;
-       Seen_Cased   : Boolean := False;
+        Seen_Wild    : Boolean := False;
+        Seen_Cased   : Boolean := False;
+        Seen_Fieldref : Boolean := False;
+        Seen_Expand  : Boolean := False;
     begin
        for I in 1 .. Set.Count loop
           pragma Loop_Invariant (Set.Count <= Max_Modifiers_Per_Field);
@@ -266,70 +268,98 @@ package body Sigma_Verdict.Engine with SPARK_Mode is
                 return False;
              end if;
              Seen_Matcher := True;
-          elsif Set.Items (I) in Mod_GT | Mod_GTE | Mod_LT | Mod_LTE then
-             if Seen_Matcher or Seen_Cmp or Seen_CIDR
-               or Seen_Re or Seen_Re_I or Seen_Re_M or Seen_Re_S
-               or Seen_Wild
-             then
-                return False;
-             end if;
-             Seen_Cmp := True;
-          elsif Set.Items (I) = Mod_CIDR then
-             if Seen_Matcher or Seen_Cmp or Seen_CIDR
-               or Seen_Re or Seen_Re_I or Seen_Re_M or Seen_Re_S
-               or Seen_Wild
-             then
-                return False;
-             end if;
-             Seen_CIDR := True;
-          elsif Set.Items (I) = Mod_Re then
-             if Seen_Re or Seen_Wild or Seen_View
-               or Seen_Cmp or Seen_CIDR
-             then
-                return False;
-             end if;
-             Seen_Re := True;
-          elsif Set.Items (I) = Mod_Re_I then
-             if Seen_Re_I or Seen_Wild or Seen_View
-               or Seen_Cmp or Seen_CIDR
-             then
-                return False;
-             end if;
-             Seen_Re_I := True;
-          elsif Set.Items (I) = Mod_Re_M then
-             if Seen_Re_M or Seen_Wild or Seen_View
-               or Seen_Cmp or Seen_CIDR
-             then
-                return False;
-             end if;
-             Seen_Re_M := True;
-          elsif Set.Items (I) = Mod_Re_S then
-             if Seen_Re_S or Seen_Wild or Seen_View
-               or Seen_Cmp or Seen_CIDR
-             then
-                return False;
-             end if;
-             Seen_Re_S := True;
-          elsif Set.Items (I) = Mod_Wildcard then
-             if Seen_Wild or Seen_Re or Seen_Re_I or Seen_Re_M
-               or Seen_Re_S or Seen_View or Seen_Cmp or Seen_CIDR
-             then
-                return False;
-             end if;
-             Seen_Wild := True;
+           elsif Set.Items (I) in Mod_GT | Mod_GTE | Mod_LT | Mod_LTE then
+              if Seen_Matcher or Seen_Cmp or Seen_CIDR
+                or Seen_Re or Seen_Re_I or Seen_Re_M or Seen_Re_S
+                or Seen_Wild or Seen_Fieldref or Seen_Expand
+              then
+                 return False;
+              end if;
+              Seen_Cmp := True;
+           elsif Set.Items (I) = Mod_CIDR then
+              if Seen_Matcher or Seen_Cmp or Seen_CIDR
+                or Seen_Re or Seen_Re_I or Seen_Re_M or Seen_Re_S
+                or Seen_Wild or Seen_Fieldref or Seen_Expand
+              then
+                 return False;
+              end if;
+              Seen_CIDR := True;
+           elsif Set.Items (I) = Mod_Re then
+              if Seen_Re or Seen_Wild or Seen_View
+                or Seen_Cmp or Seen_CIDR or Seen_Fieldref or Seen_Expand
+              then
+                 return False;
+              end if;
+              Seen_Re := True;
+           elsif Set.Items (I) = Mod_Re_I then
+              if Seen_Re_I or Seen_Wild or Seen_View
+                or Seen_Cmp or Seen_CIDR or Seen_Fieldref or Seen_Expand
+              then
+                 return False;
+              end if;
+              Seen_Re_I := True;
+           elsif Set.Items (I) = Mod_Re_M then
+              if Seen_Re_M or Seen_Wild or Seen_View
+                or Seen_Cmp or Seen_CIDR or Seen_Fieldref or Seen_Expand
+              then
+                 return False;
+              end if;
+              Seen_Re_M := True;
+           elsif Set.Items (I) = Mod_Re_S then
+              if Seen_Re_S or Seen_Wild or Seen_View
+                or Seen_Cmp or Seen_CIDR or Seen_Fieldref or Seen_Expand
+              then
+                 return False;
+              end if;
+              Seen_Re_S := True;
+           elsif Set.Items (I) = Mod_Wildcard then
+              if Seen_Wild or Seen_Re or Seen_Re_I or Seen_Re_M
+                or Seen_Re_S or Seen_View or Seen_Cmp or Seen_CIDR
+                or Seen_Fieldref or Seen_Expand
+              then
+                 return False;
+              end if;
+              Seen_Wild := True;
           elsif Set.Items (I) in Mod_Windash | Mod_Wide | Mod_UTF16LE
             | Mod_UTF16BE | Mod_UTF16 | Mod_Base64 | Mod_Base64Offset
           then
-             --  At most one view derivation per chain; mixing views
-             --  would stack encodings the core does not model. Views
-             --  never ride with comparisons, CIDR, or patterns.
-             if Seen_View or Seen_Cmp or Seen_CIDR
-               or Seen_Re or Seen_Re_I or Seen_Re_M or Seen_Re_S
-               or Seen_Wild
-             then
-                return False;
-             end if;
-             Seen_View := True;
+              --  At most one view derivation per chain; mixing views
+              --  would stack encodings the core does not model. Views
+              --  never ride with comparisons, CIDR, patterns, or the
+              --  P3b reference modifiers (whose text is only known at
+              --  match time, so nothing can be derived from it at load).
+              if Seen_View or Seen_Cmp or Seen_CIDR
+                or Seen_Re or Seen_Re_I or Seen_Re_M or Seen_Re_S
+                or Seen_Wild or Seen_Fieldref or Seen_Expand
+              then
+                 return False;
+              end if;
+              Seen_View := True;
+           elsif Set.Items (I) = Mod_Fieldref then
+              --  One reference per chain: the target field's runtime
+              --  text runs through the existing anchor matchers, so a
+              --  second reference, another operator, or anything the
+              --  boundary cannot resolve at load (patterns, views,
+              --  comparisons, cidr) fails closed. Anchor matchers and
+              --  flags compose (checked nowhere here on purpose).
+              if Seen_Fieldref or Seen_Expand or Seen_Cmp or Seen_CIDR
+                or Seen_Re or Seen_Re_I or Seen_Re_M or Seen_Re_S
+                or Seen_Wild or Seen_View
+              then
+                 return False;
+              end if;
+              Seen_Fieldref := True;
+           elsif Set.Items (I) = Mod_Expand then
+              --  Same shape as fieldref: substituted text runs through
+              --  the existing literal matchers; anything needing the
+              --  text at load time fails closed.
+              if Seen_Fieldref or Seen_Expand or Seen_Cmp or Seen_CIDR
+                or Seen_Re or Seen_Re_I or Seen_Re_M or Seen_Re_S
+                or Seen_Wild or Seen_View
+              then
+                 return False;
+              end if;
+              Seen_Expand := True;
           elsif Set.Items (I) = Mod_Cased then
              Seen_Cased := True;
              if Seen_Cmp or Seen_CIDR then
@@ -361,7 +391,14 @@ package body Sigma_Verdict.Engine with SPARK_Mode is
    --  Matching --
    ----------------
 
-   function Fold (C : Character; Sensitive : Boolean) return Character is
+    function Is_Name_Char (C : Character) return Boolean is
+      (C in 'A' .. 'Z' or C in 'a' .. 'z'
+       or C in '0' .. '9' or C = '_');
+    --  Placeholder names (`expand`) and the boundary validator agree
+    --  on this class; the core treats anything else around `%` as
+    --  literal text (total on hand-built rules).
+
+    function Fold (C : Character; Sensitive : Boolean) return Character is
      (if (not Sensitive) and then C in 'A' .. 'Z'
       then Character'Val (Character'Pos (C) + 32)
       else C);
@@ -494,6 +531,7 @@ package body Sigma_Verdict.Engine with SPARK_Mode is
      (H : String; Start : Natural; N : String; Sensitive : Boolean;
       Dashes : Dash_Pos_Array; Dash_N : Dash_Count;
       Result : out Consume_Result)
+   with Pre => Start <= H'Length
    is
       HC     : Natural := Start;
       NP_Off : Natural := 0;
@@ -613,18 +651,60 @@ package body Sigma_Verdict.Engine with SPARK_Mode is
         (Name.Data (1 .. Prefix.Length), Prefix.Data (1 .. Prefix.Length));
    end Has_Prefix;
 
-   function Find_Field
-     (Event : Event_Record; Name : Field_Name) return Natural
-   is
-   begin
-      for I in 1 .. Event.Count loop
-         pragma Loop_Invariant (Event.Count <= Max_Event_Fields);
-         if Field_Equal (Event.Fields (I).Name, Name) then
-            return I;
-         end if;
-      end loop;
-      return 0;
-   end Find_Field;
+    function Find_Field
+      (Event : Event_Record; Name : Field_Name) return Natural
+    with Post => Find_Field'Result <= Event.Count
+    is
+    begin
+       for I in 1 .. Event.Count loop
+          pragma Loop_Invariant (Event.Count <= Max_Event_Fields);
+          if Field_Equal (Event.Fields (I).Name, Name) then
+             return I;
+          end if;
+       end loop;
+       return 0;
+    end Find_Field;
+
+    function Find_Placeholder
+      (Map : Placeholder_Map; Name : Field_Name) return Natural
+    is
+    begin
+       for I in 1 .. Map.Count loop
+          pragma Loop_Invariant (Map.Count <= Max_Placeholders);
+          if Field_Equal (Map.Entries (I).Name, Name) then
+             return I;
+          end if;
+       end loop;
+       return 0;
+    end Find_Placeholder;
+
+    procedure Add_Placeholder
+      (Map : in out Placeholder_Map; Name : Field_Name;
+       Value : Value_Text; Ok : out Boolean)
+    is
+    begin
+       Ok := False;
+       for I in 1 .. Map.Count loop
+          pragma Loop_Invariant (Map.Count <= Max_Placeholders);
+          if Field_Equal (Map.Entries (I).Name, Name) then
+             if Map.Entries (I).Value_Count < Max_Placeholder_Values then
+                Map.Entries (I).Value_Count :=
+                  Map.Entries (I).Value_Count + 1;
+                Map.Entries (I).Values (Map.Entries (I).Value_Count) :=
+                  Value;
+                Ok := True;
+             end if;
+             return;
+          end if;
+       end loop;
+       if Map.Count < Max_Placeholders then
+          Map.Count := Map.Count + 1;
+          Map.Entries (Map.Count).Name := Name;
+          Map.Entries (Map.Count).Values (1) := Value;
+          Map.Entries (Map.Count).Value_Count := 1;
+          Ok := True;
+       end if;
+    end Add_Placeholder;
 
    --  Match one expected text against one haystack under the chain's
    --  single matcher. Chain_Supported guarantees at most one matching
@@ -725,8 +805,19 @@ package body Sigma_Verdict.Engine with SPARK_Mode is
              return C.Views.Count = 0
                and then not C.Views.Has_Offset
                and then not Has_View_Modifier (C.Modifiers);
-         when E_Text =>
-            if C.Views.Has_Offset then
+          when E_Text =>
+             if (Has_Modifier (C.Modifiers, Mod_Fieldref)
+                 or else Has_Modifier (C.Modifiers, Mod_Expand))
+               and then (Has_View_Modifier (C.Modifiers)
+                         or else C.Views.Count > 0
+                         or else C.Views.Has_Offset)
+             then
+                --  Reference text is only known at match time, so no
+                --  view may derive from it; the loader refuses the
+                --  mix, this is defence in depth.
+                return False;
+             end if;
+             if C.Views.Has_Offset then
                return C.Views.Count = 1
                  and then View_Token (C.Modifiers) = Mod_Base64Offset
                  and then not C.Views.Items (1).Has_Alt
@@ -739,8 +830,16 @@ package body Sigma_Verdict.Engine with SPARK_Mode is
                return Single_Consistent (C.Views.Items (1), C.Modifiers);
             end if;
             return True;
-         when E_Text_List =>
-            if C.Views.Has_Offset then
+          when E_Text_List =>
+             if (Has_Modifier (C.Modifiers, Mod_Fieldref)
+                 or else Has_Modifier (C.Modifiers, Mod_Expand))
+               and then (Has_View_Modifier (C.Modifiers)
+                         or else C.Views.Count > 0
+                         or else C.Views.Has_Offset)
+             then
+                return False;
+             end if;
+             if C.Views.Has_Offset then
                --  base64offset needs one value; lists carrying it
                --  are rejected at load, so this bypassed the loader.
                return False;
@@ -1108,10 +1207,276 @@ package body Sigma_Verdict.Engine with SPARK_Mode is
       return PV_No_Match;
    end Run_Pattern;
 
-   function Match_Field
-     (C : Field_Constraint; Event : Event_Record) return Eval_Result
-   is
-      Slot : constant Natural := Find_Field (Event, C.Field);
+    --  Scratch alternatives for one `expand` substitution. Two
+    --  generations of at most Max_Values_Per_Sel event-sized texts
+    --  (~128 KB transient at the default capacities): the price of
+    --  keeping every combination materialized instead of guessing.
+    type Alt_Array is array (1 .. Max_Values_Per_Sel) of Event_Text;
+    subtype Alt_Count is Natural range 0 .. Max_Values_Per_Sel;
+
+    procedure Append_Literal
+      (Alts : in out Alt_Array;
+       N    : in out Alt_Count;
+       Ch   : Character)
+    --  Appends Ch to every live alternative, dropping ones that
+    --  would exceed any event value (provable non-matches: every
+    --  literal matcher rejects an over-long needle). N = 0
+    --  afterwards means every alternative died.
+    is
+       Next : Alt_Array := [others => <>];
+       M    : Alt_Count := 0;
+    begin
+       for A in 1 .. N loop
+          pragma Loop_Invariant (M <= Max_Values_Per_Sel);
+          pragma Loop_Invariant (M < A);
+          if Alts (A).Length < Max_Event_Value_Length then
+             M := M + 1;
+             Next (M) := Alts (A);
+             Next (M).Length := Next (M).Length + 1;
+             Next (M).Data (Next (M).Length) := Ch;
+          end if;
+       end loop;
+       for K in 1 .. M loop
+          Alts (K) := Next (K);
+       end loop;
+       N := M;
+    end Append_Literal;
+
+    --  `fieldref` (P3b): the rule value names another event field;
+    --  that field's runtime text runs through the existing anchor
+    --  matchers. A missing target or a type mix is a clean
+    --  non-match; both-integer compares equal when no anchor
+    --  matcher narrows the comparison (an anchor over integers
+    --  cannot match, so it misses rather than erroring, mirroring
+    --  the plain E_Text arm).
+    procedure Match_Fieldref
+      (EV : Event_Value; Target : String; C : Field_Constraint;
+       Event : Event_Record; R : out Eval_Result)
+    is
+       TN : constant Field_Result := To_Field_Name (Target);
+    begin
+       if Has_View_Modifier (C.Modifiers)
+         or else C.Views.Count > 0
+         or else C.Views.Has_Offset
+       then
+          --  Views derive from rule text at load; reference text is
+          --  only known here, so a view riding fieldref bypassed the
+          --  loader and fails closed.
+          R := (Matched => False, Error => Error_Unsupported_Modifier);
+          return;
+       end if;
+       if not TN.Ok then
+          --  Unreachable for loader rules (the boundary validates
+          --  target names); hand-built garbage fails closed.
+          R := (Matched => False, Error => Error_Invalid_Rule);
+          return;
+       end if;
+       declare
+          TSlot : constant Natural := Find_Field (Event, TN.Value);
+       begin
+          if TSlot = 0 then
+             R := (Matched => False, Error => Error_None);
+             return;
+          end if;
+          declare
+             TV : constant Event_Value := Event.Fields (TSlot).Value;
+          begin
+             if TV.Kind = V_Text and then EV.Kind = V_Text then
+                R := (Matched => Text_Matches
+                        (EV.Text_Value.Data (1 .. EV.Text_Value.Length),
+                         TV.Text_Value.Data (1 .. TV.Text_Value.Length),
+                         C.Modifiers, Empty_View.Dash_At, 0),
+                      Error   => Error_None);
+             elsif TV.Kind = V_Int and then EV.Kind = V_Int
+               and then not (Has_Modifier (C.Modifiers, Mod_Contains)
+                             or else Has_Modifier (C.Modifiers, Mod_Startswith)
+                             or else Has_Modifier (C.Modifiers, Mod_Endswith))
+             then
+                R := (Matched => Compare_Ints
+                        (Comparison_Of (C.Modifiers),
+                         EV.Int_Value, TV.Int_Value),
+                      Error   => Error_None);
+             else
+                R := (Matched => False, Error => Error_None);
+             end if;
+          end;
+       end;
+    end Match_Fieldref;
+
+    --  `expand` (P3b): substitutes `%name%` spans from the caller map
+    --  and matches each combination through the existing literal
+    --  matchers (OR-linked, even under `all`: one value's
+    --  alternatives are one value's alternatives). Unknown names and
+    --  over-cap combinations answer Unsupported instead of guessing;
+    --  an empty value list is a clean non-match; combinations longer
+    --  than any event value are dropped as provable non-matches.
+    --  Malformed spans cannot arrive from the loader (it rejects
+    --  them with Load_Bad_Value); the core reads them literally so
+    --  hand-built rules stay total.
+    procedure Match_Expanded
+      (EV : Event_Value; Template : String; C : Field_Constraint;
+       Map : Placeholder_Map; R : out Eval_Result)
+    is
+       Alts : Alt_Array := [others => <>];
+       Next : Alt_Array := [others => <>];
+       N    : Natural range 0 .. Max_Values_Per_Sel := 1;
+       P    : Natural := 0;
+    begin
+       if EV.Kind /= V_Text then
+          R := (Matched => False, Error => Error_None);
+          return;
+       end if;
+       if Has_View_Modifier (C.Modifiers)
+         or else C.Views.Count > 0
+         or else C.Views.Has_Offset
+       then
+          R := (Matched => False, Error => Error_Unsupported_Modifier);
+          return;
+       end if;
+        while P < Template'Length loop
+           pragma Loop_Invariant (P <= Template'Length);
+           pragma Loop_Invariant (P < Template'Length);
+           pragma Loop_Invariant (N in 1 .. Max_Values_Per_Sel);
+           pragma Loop_Variant (Increases => P);
+          if Template (Template'First + P) = '%' then
+             declare
+                Q        : Natural := P + 1;
+                Name     : Field_Name :=
+                  (Length => 0, Data => [others => ' ']);
+                Overlong : Boolean := False;
+             begin
+                 while Q < Template'Length
+                   and then Is_Name_Char (Template (Template'First + Q))
+                 loop
+                    pragma Loop_Invariant (Q <= Template'Length);
+                    pragma Loop_Invariant (Q >= P + 1);
+                    pragma Loop_Variant (Increases => Q);
+                    pragma Loop_Invariant
+                      (Name.Length <= Max_Field_Length);
+                   if Name.Length >= Max_Field_Length then
+                      Overlong := True;
+                      exit;
+                   end if;
+                   Name.Length := Name.Length + 1;
+                   Name.Data (Name.Length) :=
+                     Template (Template'First + Q);
+                   Q := Q + 1;
+                end loop;
+                if Name.Length >= 1 and then not Overlong
+                  and then Q < Template'Length
+                  and then Template (Template'First + Q) = '%'
+                then
+                   declare
+                       E : constant Natural :=
+                         Find_Placeholder (Map, Name);
+                       V : Natural;
+                       M : Natural range 0 .. Max_Values_Per_Sel := 0;
+                   begin
+                      if E = 0 then
+                         --  Well-formed name, absent from the caller
+                         --  map: match-time Unsupported, never a
+                         --  silent miss.
+                         R := (Matched => False,
+                               Error   => Error_Unsupported_Modifier);
+                         return;
+                      end if;
+                      V := Map.Entries (E).Value_Count;
+                      if V = 0 then
+                         --  Vacuous OR over no values matches nothing.
+                         R := (Matched => False, Error => Error_None);
+                         return;
+                      end if;
+                      for A in 1 .. N loop
+                         pragma Loop_Invariant
+                           (M <= Max_Values_Per_Sel);
+                         for J in 1 .. V loop
+                            pragma Loop_Invariant
+                              (M <= Max_Values_Per_Sel);
+                            declare
+                               VL : constant Natural :=
+                                 Map.Entries (E).Values (J).Length;
+                            begin
+                               if VL <= Max_Event_Value_Length
+                                 and then Alts (A).Length
+                                   <= Max_Event_Value_Length - VL
+                               then
+                                  if M >= Max_Values_Per_Sel then
+                                     --  Combination cap: refuse loudly
+                                     --  instead of dropping silently.
+                                     R := (Matched => False,
+                                           Error   =>
+                                             Error_Unsupported_Modifier);
+                                     return;
+                                  end if;
+                                  M := M + 1;
+                                  Next (M).Length :=
+                                    Alts (A).Length + VL;
+                                  if Alts (A).Length > 0 then
+                                     Next (M).Data
+                                       (1 .. Alts (A).Length) :=
+                                       Alts (A).Data
+                                         (1 .. Alts (A).Length);
+                                  end if;
+                                  if VL > 0 then
+                                     Next (M).Data
+                                       (Alts (A).Length + 1
+                                          .. Alts (A).Length + VL) :=
+                                       Map.Entries (E).Values (J).Data
+                                         (1 .. VL);
+                                  end if;
+                               end if;
+                            end;
+                         end loop;
+                      end loop;
+                      if M = 0 then
+                         R := (Matched => False, Error => Error_None);
+                         return;
+                      end if;
+                      for K in 1 .. M loop
+                         pragma Loop_Invariant (M <= Max_Values_Per_Sel);
+                         Alts (K) := Next (K);
+                      end loop;
+                      N := M;
+                   end;
+                   pragma Assert (Q >= P + 1);
+                   P := Q + 1;
+                else
+                   Append_Literal (Alts, N, '%');
+                   if N = 0 then
+                      R := (Matched => False, Error => Error_None);
+                      return;
+                   end if;
+                   P := P + 1;
+                end if;
+             end;
+          else
+             Append_Literal (Alts, N, Template (Template'First + P));
+             if N = 0 then
+                R := (Matched => False, Error => Error_None);
+                return;
+             end if;
+             P := P + 1;
+          end if;
+       end loop;
+       for A in 1 .. N loop
+          pragma Loop_Invariant (N <= Max_Values_Per_Sel);
+          if Text_Matches
+            (EV.Text_Value.Data (1 .. EV.Text_Value.Length),
+             Alts (A).Data (1 .. Alts (A).Length),
+             C.Modifiers, Empty_View.Dash_At, 0)
+          then
+             R := (Matched => True, Error => Error_None);
+             return;
+          end if;
+       end loop;
+       R := (Matched => False, Error => Error_None);
+    end Match_Expanded;
+
+    function Match_Field
+      (C : Field_Constraint; Event : Event_Record;
+       Placeholders : Placeholder_Map) return Eval_Result
+    is
+       Slot : constant Natural := Find_Field (Event, C.Field);
    begin
       --  Presence check. The boundary only ever loads sole-modifier
       --  boolean values here; anything else fails closed as defence
@@ -1198,55 +1563,125 @@ package body Sigma_Verdict.Engine with SPARK_Mode is
                   end if;
                end loop;
                return (Matched => False, Error => Error_None);
-            when E_Text =>
-               if EV.Kind /= V_Text then
-                  return (Matched => False, Error => Error_None);
-               end if;
-               if Value_Matches
-                 (EV.Text_Value.Data (1 .. EV.Text_Value.Length),
-                  C.Expected.Single.Data (1 .. C.Expected.Single.Length),
-                  C, 1)
-               then
-                  return (Matched => True, Error => Error_None);
-               end if;
-               return (Matched => False, Error => Error_None);
-            when E_Text_List =>
-               if EV.Kind /= V_Text then
-                  return (Matched => False, Error => Error_None);
-               end if;
-               if C.Expected.Count = 0 then
-                  --  An empty list matches nothing either way.
-                  return (Matched => False, Error => Error_None);
-               end if;
-               if Has_Modifier (C.Modifiers, Mod_All) then
-                  for I in 1 .. C.Expected.Count loop
-                     pragma Loop_Invariant
-                       (C.Expected.Count <= Max_Values_Per_Sel);
-                     if not Value_Matches
-                       (EV.Text_Value.Data (1 .. EV.Text_Value.Length),
-                        C.Expected.Items (I).Data
-                          (1 .. C.Expected.Items (I).Length),
-                        C, I)
-                     then
-                        return (Matched => False, Error => Error_None);
-                     end if;
-                  end loop;
-                  return (Matched => True, Error => Error_None);
-               end if;
-               for I in 1 .. C.Expected.Count loop
-                  pragma Loop_Invariant
-                    (C.Expected.Count <= Max_Values_Per_Sel);
-                  if Value_Matches
-                    (EV.Text_Value.Data (1 .. EV.Text_Value.Length),
-                     C.Expected.Items (I).Data
-                       (1 .. C.Expected.Items (I).Length),
-                     C, I)
-                  then
-                     return (Matched => True, Error => Error_None);
-                  end if;
-               end loop;
-               return (Matched => False, Error => Error_None);
-             when E_Pattern =>
+             when E_Text =>
+                if Has_Modifier (C.Modifiers, Mod_Fieldref) then
+                   --  The rule value names another event field.
+                   declare
+                      R : Eval_Result;
+                   begin
+                      Match_Fieldref
+                        (EV,
+                         C.Expected.Single.Data
+                           (1 .. C.Expected.Single.Length),
+                         C, Event, R);
+                      return R;
+                   end;
+                elsif Has_Modifier (C.Modifiers, Mod_Expand) then
+                   --  The rule value is a `%name%` template.
+                   declare
+                      R : Eval_Result;
+                   begin
+                      Match_Expanded
+                        (EV,
+                         C.Expected.Single.Data
+                           (1 .. C.Expected.Single.Length),
+                         C, Placeholders, R);
+                      return R;
+                   end;
+                elsif EV.Kind /= V_Text then
+                   return (Matched => False, Error => Error_None);
+                end if;
+                if Value_Matches
+                  (EV.Text_Value.Data (1 .. EV.Text_Value.Length),
+                   C.Expected.Single.Data (1 .. C.Expected.Single.Length),
+                   C, 1)
+                then
+                   return (Matched => True, Error => Error_None);
+                end if;
+                return (Matched => False, Error => Error_None);
+             when E_Text_List =>
+                if EV.Kind /= V_Text then
+                   return (Matched => False, Error => Error_None);
+                end if;
+                if C.Expected.Count = 0 then
+                   --  An empty list matches nothing either way.
+                   return (Matched => False, Error => Error_None);
+                end if;
+                if Has_Modifier (C.Modifiers, Mod_All) then
+                   for I in 1 .. C.Expected.Count loop
+                      pragma Loop_Invariant
+                        (C.Expected.Count <= Max_Values_Per_Sel);
+                      declare
+                         R : Eval_Result;
+                      begin
+                         if Has_Modifier (C.Modifiers, Mod_Fieldref) then
+                            Match_Fieldref
+                              (EV,
+                               C.Expected.Items (I).Data
+                                 (1 .. C.Expected.Items (I).Length),
+                               C, Event, R);
+                         elsif Has_Modifier (C.Modifiers, Mod_Expand) then
+                            Match_Expanded
+                              (EV,
+                               C.Expected.Items (I).Data
+                                 (1 .. C.Expected.Items (I).Length),
+                               C, Placeholders, R);
+                         else
+                            R := (Matched => Value_Matches
+                              (EV.Text_Value.Data
+                                 (1 .. EV.Text_Value.Length),
+                               C.Expected.Items (I).Data
+                                 (1 .. C.Expected.Items (I).Length),
+                               C, I),
+                              Error => Error_None);
+                         end if;
+                         if R.Error /= Error_None then
+                            return R;
+                         end if;
+                         if not R.Matched then
+                            return (Matched => False, Error => Error_None);
+                         end if;
+                      end;
+                   end loop;
+                   return (Matched => True, Error => Error_None);
+                end if;
+                for I in 1 .. C.Expected.Count loop
+                   pragma Loop_Invariant
+                     (C.Expected.Count <= Max_Values_Per_Sel);
+                   declare
+                      R : Eval_Result;
+                   begin
+                      if Has_Modifier (C.Modifiers, Mod_Fieldref) then
+                         Match_Fieldref
+                           (EV,
+                            C.Expected.Items (I).Data
+                              (1 .. C.Expected.Items (I).Length),
+                            C, Event, R);
+                      elsif Has_Modifier (C.Modifiers, Mod_Expand) then
+                         Match_Expanded
+                           (EV,
+                            C.Expected.Items (I).Data
+                              (1 .. C.Expected.Items (I).Length),
+                            C, Placeholders, R);
+                      else
+                         R := (Matched => Value_Matches
+                           (EV.Text_Value.Data
+                              (1 .. EV.Text_Value.Length),
+                            C.Expected.Items (I).Data
+                              (1 .. C.Expected.Items (I).Length),
+                            C, I),
+                           Error => Error_None);
+                      end if;
+                      if R.Error /= Error_None then
+                         return R;
+                      end if;
+                      if R.Matched then
+                         return (Matched => True, Error => Error_None);
+                      end if;
+                   end;
+                 end loop;
+                 return (Matched => False, Error => Error_None);
+              when E_Pattern =>
                 if EV.Kind /= V_Text then
                    return (Matched => False, Error => Error_None);
                 end if;
@@ -1388,14 +1823,16 @@ package body Sigma_Verdict.Engine with SPARK_Mode is
       end;
    end Match_Field;
 
-   function Match_Selection
-     (Sel : Selection; Event : Event_Record) return Eval_Result
-   is
-   begin
-      for I in 1 .. Sel.Field_Count loop
-         pragma Loop_Invariant (Sel.Field_Count <= Max_Fields_Per_Sel);
-         declare
-            R : constant Eval_Result := Match_Field (Sel.Fields (I), Event);
+    function Match_Selection
+      (Sel : Selection; Event : Event_Record;
+       Placeholders : Placeholder_Map) return Eval_Result
+    is
+    begin
+       for I in 1 .. Sel.Field_Count loop
+          pragma Loop_Invariant (Sel.Field_Count <= Max_Fields_Per_Sel);
+          declare
+             R : constant Eval_Result :=
+               Match_Field (Sel.Fields (I), Event, Placeholders);
          begin
             if R.Error /= Error_None then
                return R;
@@ -1413,11 +1850,11 @@ package body Sigma_Verdict.Engine with SPARK_Mode is
       return (Matched => True, Error => Error_None);
    end Match_Selection;
 
-   function Eval_Node
-     (Rule : Compiled_Rule; Event : Event_Record; Idx : Positive;
-      Fuel : Natural)
-      return Eval_Result
-   with Subprogram_Variant => (Decreases => Fuel)
+    function Eval_Node
+      (Rule : Compiled_Rule; Event : Event_Record; Idx : Positive;
+       Fuel : Natural; Placeholders : Placeholder_Map)
+       return Eval_Result
+    with Subprogram_Variant => (Decreases => Fuel)
    is
    begin
       if Fuel = 0 then
@@ -1431,24 +1868,31 @@ package body Sigma_Verdict.Engine with SPARK_Mode is
          N : constant Condition_Node := Rule.Nodes (Idx);
       begin
          case N.Kind is
-            when N_Ref =>
-               if N.Sel_Index > Rule.Sel_Count then
-                  return (Matched => False, Error => Error_Invalid_Rule);
-               end if;
-               return Match_Selection (Rule.Selections (N.Sel_Index), Event);
-            when N_Not =>
-               declare
-                  C : constant Eval_Result := Eval_Node (Rule, Event, N.Child, Fuel - 1);
+             when N_Ref =>
+                if N.Sel_Index > Rule.Sel_Count then
+                   return (Matched => False, Error => Error_Invalid_Rule);
+                end if;
+                return Match_Selection
+                  (Rule.Selections (N.Sel_Index), Event, Placeholders);
+             when N_Not =>
+                declare
+                   C : constant Eval_Result :=
+                     Eval_Node (Rule, Event, N.Child, Fuel - 1,
+                                Placeholders);
                begin
                   if C.Error /= Error_None then
                      return C;
                   end if;
                   return (Matched => not C.Matched, Error => Error_None);
                end;
-            when N_And =>
-               declare
-                  L : constant Eval_Result := Eval_Node (Rule, Event, N.Left, Fuel - 1);
-                  R : constant Eval_Result := Eval_Node (Rule, Event, N.Right, Fuel - 1);
+             when N_And =>
+                declare
+                   L : constant Eval_Result :=
+                     Eval_Node (Rule, Event, N.Left, Fuel - 1,
+                                Placeholders);
+                   R : constant Eval_Result :=
+                     Eval_Node (Rule, Event, N.Right, Fuel - 1,
+                                Placeholders);
                begin
                   if L.Error /= Error_None then
                      return L;
@@ -1459,10 +1903,14 @@ package body Sigma_Verdict.Engine with SPARK_Mode is
                   return (Matched => L.Matched and R.Matched,
                           Error   => Error_None);
                end;
-            when N_Or =>
-               declare
-                  L : constant Eval_Result := Eval_Node (Rule, Event, N.Left, Fuel - 1);
-                  R : constant Eval_Result := Eval_Node (Rule, Event, N.Right, Fuel - 1);
+             when N_Or =>
+                declare
+                   L : constant Eval_Result :=
+                     Eval_Node (Rule, Event, N.Left, Fuel - 1,
+                                Placeholders);
+                   R : constant Eval_Result :=
+                     Eval_Node (Rule, Event, N.Right, Fuel - 1,
+                                Placeholders);
                begin
                   if L.Error /= Error_None then
                      return L;
@@ -1482,16 +1930,17 @@ package body Sigma_Verdict.Engine with SPARK_Mode is
                      pragma Loop_Invariant (Rule.Sel_Count <= Max_Selections);
                      if Has_Prefix (Rule.Selections (I).Name, N.Prefix) then
                         declare
-                           R : constant Eval_Result :=
-                             Match_Selection (Rule.Selections (I), Event);
-                        begin
-                           if R.Error /= Error_None and then not Saw_Error then
-                              First_Error := R.Error;
-                              Saw_Error := True;
-                           end if;
-                           if R.Error = Error_None and then R.Matched then
-                              return (Matched => True, Error => Error_None);
-                           end if;
+                         R : constant Eval_Result :=
+                           Match_Selection
+                             (Rule.Selections (I), Event, Placeholders);
+                      begin
+                         if R.Error /= Error_None and then not Saw_Error then
+                            First_Error := R.Error;
+                            Saw_Error := True;
+                         end if;
+                         if R.Error = Error_None and then R.Matched then
+                            return (Matched => True, Error => Error_None);
+                         end if;
                         end;
                      end if;
                   end loop;
@@ -1511,11 +1960,12 @@ package body Sigma_Verdict.Engine with SPARK_Mode is
                      pragma Loop_Invariant (Rule.Sel_Count <= Max_Selections);
                      if Has_Prefix (Rule.Selections (I).Name, N.Prefix) then
                         declare
-                           R : constant Eval_Result :=
-                             Match_Selection (Rule.Selections (I), Event);
-                        begin
-                           if R.Error /= Error_None then
-                              if not Saw_Error then
+                         R : constant Eval_Result :=
+                           Match_Selection
+                             (Rule.Selections (I), Event, Placeholders);
+                      begin
+                         if R.Error /= Error_None then
+                            if not Saw_Error then
                                  First_Error := R.Error;
                                  Saw_Error := True;
                               end if;
@@ -1547,14 +1997,17 @@ package body Sigma_Verdict.Engine with SPARK_Mode is
       return R;
    end Empty_Rule;
 
-   function Evaluate
-     (Rule : Compiled_Rule; Event : Event_Record) return Eval_Result
-   is
-   begin
-      if Rule.Root = 0 or else Rule.Root > Rule.Node_Count then
-         return (Matched => False, Error => Error_Invalid_Rule);
-      end if;
-      return Eval_Node (Rule, Event, Rule.Root, Max_Condition_Nodes);
-   end Evaluate;
+    function Evaluate
+      (Rule : Compiled_Rule; Event : Event_Record;
+       Placeholders : Placeholder_Map := Empty_Placeholders)
+       return Eval_Result
+    is
+    begin
+       if Rule.Root = 0 or else Rule.Root > Rule.Node_Count then
+          return (Matched => False, Error => Error_Invalid_Rule);
+       end if;
+       return Eval_Node
+         (Rule, Event, Rule.Root, Max_Condition_Nodes, Placeholders);
+    end Evaluate;
 
 end Sigma_Verdict.Engine;
