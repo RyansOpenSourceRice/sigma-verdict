@@ -1,0 +1,4 @@
+title: Missing detection vector
+logsource:
+  product: windows
+  service: security

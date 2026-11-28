@@ -1,0 +1,9 @@
+title: EventID greater-or-equal test
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID|gte: 4728
+    CommandLine|contains: 'whoami'
+  condition: selection

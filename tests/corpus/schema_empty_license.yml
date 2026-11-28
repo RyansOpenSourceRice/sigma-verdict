@@ -1,0 +1,9 @@
+title: Empty license vector
+license: ''
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID: 4728
+  condition: selection

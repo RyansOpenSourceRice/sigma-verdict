@@ -1,0 +1,6 @@
+title: Scalar logsource vector
+logsource: windows
+detection:
+  selection:
+    EventID: 4728
+  condition: selection

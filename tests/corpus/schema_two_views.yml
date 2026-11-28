@@ -1,0 +1,9 @@
+title: Two view chain vector
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID: 4728
+    CommandLine|wide|base64: 'AB'
+  condition: selection

@@ -1,0 +1,8 @@
+title: Windash over integer vector
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID|windash: 4728
+  condition: selection

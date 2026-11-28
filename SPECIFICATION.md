@@ -6,8 +6,10 @@
   `contains`/`startswith`/`endswith` ASCII case-insensitive),
   condition trees (`selection`, `AND`/`OR`/`NOT`, `1 of`/`all of`).
 - `Sigma_Verdict.Boundary.Load_Detection`: YAML text to
-  `Compiled_Rule`; metadata (`title`/`id`/`logsource`) accepted and
-  ignored; every lossy case is a `Load_Error`.
+  `Compiled_Rule`; required `title`/`logsource`/`detection` are
+  validated, optional `id`/`status`/`license` are shape-checked, and
+  other metadata is accepted and ignored; every lossy case is a
+  `Load_Error`.
 - Public API stability is NOT promised before 0.1.0.
 - Condition grammar (P4a): parentheses (with or without padding),
   `1 of them` / `all of them`, and `1 of *` / `all of *` evaluate;
@@ -41,6 +43,23 @@
   New `Load_Error` variants: `Load_Unsupported_Correlation`,
   `Load_Bad_Correlation`, `Load_Empty_Correlation`,
   `Load_Too_Many_Rules`. Stateless `Evaluate` is unchanged.
+- P6 validation hardening: `Load_Detection` requires non-empty
+  `title`, a non-empty `logsource` mapping with a
+  `category`/`product`/`service` classifier (keys limited to
+  `category`/`product`/`service`/`definition`) and `detection`;
+  `id` must be a canonical UUID, `status` one of
+  `stable`/`test`/`experimental`/`deprecated`/`unsupported`, and
+  `license` non-empty metadata text. Duplicate known keys, duplicate
+  selection names, scalar `logsource`/`detection`, mapping conditions
+  and a root-level `condition` are schema errors. Exact condition
+  references and `name_*` prefix selectors must resolve to at least
+  one selection at load. Loader-side chain legality now uses
+  `Chain_Supported`, so several matchers/views/operators are refused
+  as `Load_Unsupported_Chain`; `windash` and other views over integer
+  values stay `Load_Bad_Value` (strings only). New `Load_Error`
+  variants: `Load_Unresolved_Condition`, `Load_Duplicate_Selection`,
+  `Load_Bad_Metadata`, `Load_Missing_Field`, with byte-offset
+  `Detail` wherever the failing token is known.
 - `Field_Name` carries `Dynamic_Predicate (Length <= Max_Field_Length)`:
   only constructor-built names are valid; out-of-range `Length` fails
   fast instead of producing unprovable slices.
@@ -56,8 +75,10 @@
 | Matchers: exact, `contains`, `startswith`, `endswith` | evaluate | — |
 | Flags: `cased`, `all`, `exists` | evaluate | — |
 | Views: `windash`, `wide`/`utf16`/`utf16be`, `base64`, `base64offset` | evaluate | — |
-| Illegal chains (several matchers, mixed views, mixed operators) | `Unsupported` | — |
-| `utf16le` (non-canonical), views over integers, `base64offset` over lists | `Load_Unknown_Modifier` / `Load_Bad_Value` / `Load_Unsupported_Chain` | — |
+| Illegal chains (several matchers, mixed views, mixed operators) | `Load_Unsupported_Chain` at load | — |
+| `utf16le` (non-canonical), views/windash over integers, `base64offset` over lists | `Load_Unknown_Modifier` / `Load_Bad_Value` / `Load_Unsupported_Chain` | — |
+| Schema: required `title`/`logsource`/`detection`, UUID `id`, `status` enum, non-empty `license`, logsource keys | validated at load (`Load_Missing_Field` / `Load_Bad_Metadata`) | — |
+| Duplicate selections, unresolved exact/prefix condition references | `Load_Duplicate_Selection` / `Load_Unresolved_Condition` | — |
 | `gt`/`gte`/`lt`/`lte`, `cidr` (v4+v6) | evaluate | — |
 | `neq` in detection comparisons | `Unsupported` (no token mapped; not in P2 scope) | — |
 | Wildcards: implicit unescaped `*`/`?` (glob; no explicit token in 2.x) | evaluate (NFA; bare full-match, matcher tokens anchor) | — |

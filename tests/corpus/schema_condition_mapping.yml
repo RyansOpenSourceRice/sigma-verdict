@@ -1,0 +1,9 @@
+title: Mapping condition vector
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID: 4728
+  condition:
+    all: selection

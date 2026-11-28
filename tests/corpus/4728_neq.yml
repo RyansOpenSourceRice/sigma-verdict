@@ -1,0 +1,8 @@
+title: Detection neq rejection test
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID|neq: 4728
+  condition: selection

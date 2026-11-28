@@ -122,11 +122,24 @@ P5 is complete for the four roadmap types; the remaining correlation
 surface is explicitly out of scope rather than silently accepted.
 
 ## P6 — Validation hardening + corpus
-Loader-side schema checks (required `title`/`logsource`/`detection`,
-condition reference resolution, chain legality such as
-`windash`-on-strings-only, `id`/`status`/`license` shape) as new
-`Load_Error` variants with byte-offset `Detail`. Hand-written vector
-per modifier/condition per D4.
+As built: `Load_Detection` requires non-empty `title`, a non-empty
+`logsource` mapping with a `category`/`product`/`service` classifier
+(keys limited to `category`/`product`/`service`/`definition`) and
+`detection`. Optional `id` is a canonical UUID, `status` is one of
+Sigma's five statuses, and `license` is non-empty metadata text.
+Duplicate known keys, duplicate selection names, scalar
+`logsource`/`detection`, mapping conditions and root-level
+`condition` fail as `Load_Bad_Metadata` or
+`Load_Duplicate_Selection`; missing required fields fail as
+`Load_Missing_Field`. Exact condition references and `name_*` prefix
+selectors must resolve at least one selection
+(`Load_Unresolved_Condition`). Loader-side `Chain_Supported` gates
+illegal modifier mixes as `Load_Unsupported_Chain`, while views
+(including `windash`) over integers stay `Load_Bad_Value`. New error
+variants carry byte-offset `Detail` where the failing token is known.
+Corpus adds hand-written vectors for `startswith`, `endswith`,
+`utf16be`, `gte`/`lt`/`lte`, `windash`-on-integer, two-matcher
+chains, and every schema rejection (D4).
 
 ## Invariants (every phase)
 - SPECIFICATION.md delta + CHANGELOG.md entry on any public API change.

@@ -2,13 +2,15 @@
 An independent Sigma rule evaluator written in the Ada programming language — parse, validate, and match Sigma detection rules against logs. Not affiliated with or endorsed by AdaCore or the Sigma project.
 
 > **Status: in core development, not yet usable in production tools.**
-> The core covers P0-P4a: structural modifiers, views
+> The core covers P0-P6: structural modifiers, views
 > (`windash`/`wide`/`base64*`), comparisons/CIDR, wildcards and the
 > spec `re` subset, `fieldref`/`expand`, and parenthesized conditions
 > with `1 of them`/`all of them`. Legacy `count()` aggregation parses
 > but fails closed until the P5 state model; the P5 event-count,
 > value-count and temporal windows, group-key table, correlation-rule
-> loader and rule-reference resolver are in place. `aliases`,
+> loader and rule-reference resolver are in place. P6 loader validation
+> enforces required metadata, known status/id/license shapes, resolvable
+> condition references and illegal-chain rejection at load. `aliases`,
 > multi-field `value_count`, `value_sum`/`value_avg`/`value_percentile`
 > and `near` stay fail-closed.
 
@@ -19,7 +21,8 @@ An independent Sigma rule evaluator written in the Ada programming language — 
 - `boundary/` — YAML loader (`Sigma_Verdict.Boundary`, SPARK off);
   every lossy input becomes an explicit `Load_Error`, never truncation.
 - `proof/` — proof-only GPR (`spark_core.gpr`) that sees `src/` only.
-- `tests/` — `smoke` (core) + `yaml_smoke` (end-to-end) + corpus.
+- `tests/` — `smoke` (core), `yaml_smoke` (end-to-end),
+  `validation_smoke` (P6 schema) and corpus.
 - `examples/` — minimal embedding (`detect_whoami`).
 
 ## Quick start

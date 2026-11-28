@@ -92,6 +92,16 @@ YAML text --[boundary, SPARK off]--> Compiled_Rule --[core, SPARK Silver]--> Eva
   caller-owned name/id catalog. `aliases`, multi-field `value_count`
   and `value_sum`/`value_avg`/`value_percentile` are refused rather
   than approximated.
+- P6 schema validation stays in the boundary: the loader requires
+  non-empty `title`, a logsource mapping with a classifier, and
+  `detection`; validates UUID `id`, Sigma `status` values and
+  non-empty `license`; rejects duplicate known keys/selections,
+  malformed detection shapes and unresolved condition references; and
+  applies the core's `Chain_Supported` gate at load so illegal
+  modifier mixes never reach `Evaluate`. Errors carry byte offsets
+  when the failing token is known. `windash` (and every view) remains
+  string-only: an integer value is `Load_Bad_Value`, not a silent
+  string coercion.
 - Recursion in `Eval_Node` carries fuel (`Max_Condition_Nodes`) so a
   cyclic node graph fails closed instead of overflowing the stack.
 - No `use` clauses across package boundaries in spec files; explicit

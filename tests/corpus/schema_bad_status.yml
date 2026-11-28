@@ -1,0 +1,9 @@
+title: Bad status vector
+status: beta
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID: 4728
+  condition: selection

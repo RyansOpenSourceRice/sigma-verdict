@@ -1,0 +1,9 @@
+title: Two matcher chain vector
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID: 4728
+    CommandLine|contains|startswith: 'whoami'
+  condition: selection

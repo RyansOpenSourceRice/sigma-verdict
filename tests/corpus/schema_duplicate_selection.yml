@@ -1,0 +1,10 @@
+title: Duplicate selection vector
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID: 4728
+  selection:
+    EventID: 4729
+  condition: selection

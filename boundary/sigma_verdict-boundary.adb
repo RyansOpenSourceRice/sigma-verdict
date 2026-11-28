@@ -17,8 +17,9 @@ package body Sigma_Verdict.Boundary with SPARK_Mode => Off is
 
 package IP renames Sigma_Verdict.IP;
 
-   Max_Key_Length   : constant := 256;
-   Max_Stack_Depth  : constant := 16;
+   Max_Key_Length      : constant := 256;
+   Max_Metadata_Length : constant := 1024;
+   Max_Stack_Depth     : constant := 16;
    Max_Cond_Length  : constant := 1024;
    Max_Cond_Tokens  : constant := 64;
    Max_Token_Length : constant := 128;
@@ -27,7 +28,8 @@ package IP renames Sigma_Verdict.IP;
    subtype Cond_Buffer is String (1 .. Max_Cond_Length);
    subtype Token_Buffer is String (1 .. Max_Token_Length);
 
-   type Frame_Kind is (F_Root, F_Skip, F_Detection, F_Selection);
+   type Frame_Kind is
+     (F_Root, F_Skip, F_Detection, F_Selection, F_Logsource);
 
    type Frame is record
       Kind         : Frame_Kind := F_Root;
@@ -59,7 +61,17 @@ package IP renames Sigma_Verdict.IP;
       Detail     : Natural := 0;
       Cond_Len   : Natural := 0;
       Cond       : Cond_Buffer := [others => ' '];
+      Cond_Loc   : Natural := 0;
       Have_Cond  : Boolean := False;
+      Seen_Title     : Boolean := False;
+      Seen_Id        : Boolean := False;
+      Seen_Status    : Boolean := False;
+      Seen_License   : Boolean := False;
+      Seen_Logsource : Boolean := False;
+      Seen_Detection : Boolean := False;
+      Seen_Condition : Boolean := False;
+      Log_Entries    : Natural := 0;
+      Log_Classifier : Boolean := False;
    end record;
 
    procedure Fail (L : in out Loader; E : Load_Error; Loc : Natural := 0) is
@@ -141,6 +153,69 @@ package IP renames Sigma_Verdict.IP;
       and then (for all I in 0 .. A'Length - 1 =>
                   Fold_Char (A (A'First + I)) =
                     Fold_Char (B (B'First + I))));
+
+   --------------------------------
+   --  Metadata validation (P6) --
+   --------------------------------
+
+   function Is_Metadata_Text (S : String) return Boolean is
+      Has_Non_Space : Boolean := False;
+   begin
+      if S'Length = 0 or else S'Length > Max_Metadata_Length then
+         return False;
+      end if;
+      if S (S'First) = ' ' or else S (S'Last) = ' ' then
+         return False;
+      end if;
+      for I in S'Range loop
+         if S (I) < ' ' or else S (I) = ASCII.DEL then
+            return False;
+         end if;
+         if S (I) /= ' ' then
+            Has_Non_Space := True;
+         end if;
+      end loop;
+      return Has_Non_Space;
+   end Is_Metadata_Text;
+
+   function Is_Hex_Digit (C : Character) return Boolean is
+     (C in '0' .. '9' or else C in 'a' .. 'f' or else C in 'A' .. 'F');
+
+   function Is_UUID (S : String) return Boolean is
+      Base : constant Integer := S'First - 1;
+   begin
+      if S'Length /= 36 then
+         return False;
+      end if;
+      for I in S'Range loop
+         declare
+            Pos : constant Integer := I - Base;
+         begin
+            if Pos in 9 | 14 | 19 | 24 then
+               if S (I) /= '-' then
+                  return False;
+               end if;
+            elsif not Is_Hex_Digit (S (I)) then
+               return False;
+            end if;
+         end;
+      end loop;
+      return True;
+   end Is_UUID;
+
+   function Is_Status_Value (S : String) return Boolean is
+     (Same_Folded (S, "stable")
+      or else Same_Folded (S, "test")
+      or else Same_Folded (S, "experimental")
+      or else Same_Folded (S, "deprecated")
+      or else Same_Folded (S, "unsupported"));
+
+   function Is_Logsource_Key (S : String) return Boolean is
+     (S = "category" or else S = "product"
+      or else S = "service" or else S = "definition");
+
+   function Is_Logsource_Classifier (S : String) return Boolean is
+     (S = "category" or else S = "product" or else S = "service");
 
    --------------------------------
    --  View derivation (P1b) --
@@ -1571,6 +1646,10 @@ package IP renames Sigma_Verdict.IP;
       if not OK then
          return;
       end if;
+      if not E.Chain_Supported (Mods) then
+         Fail (L, Load_Unsupported_Chain, Loc);
+         return;
+      end if;
       if E.Has_Modifier (Mods, E.Mod_Exists) then
          --  `exists` is standalone with a boolean value; anything else
          --  is a malformed rule, rejected here rather than guessed at.
@@ -1896,6 +1975,10 @@ package IP renames Sigma_Verdict.IP;
       if not OK then
          return;
       end if;
+      if not E.Chain_Supported (Mods) then
+         Fail (L, Load_Unsupported_Chain, Loc);
+         return;
+      end if;
       if E.Has_Modifier (Mods, E.Mod_Exists) then
          --  Presence never takes a list value.
          Fail (L, Load_Bad_Value, Loc);
@@ -2124,6 +2207,18 @@ package IP renames Sigma_Verdict.IP;
             Push (L, F_Skip, Loc);
             return;
          end if;
+         if R.Value.Length = 0 then
+            Fail (L, Load_Bad_Metadata, Loc);
+            Push (L, F_Skip, Loc);
+            return;
+         end if;
+         for I in 1 .. L.Rule.Sel_Count loop
+            if E.Image_Of (L.Rule.Selections (I).Name) = Name then
+               Fail (L, Load_Duplicate_Selection, Loc);
+               Push (L, F_Skip, Loc);
+               return;
+            end if;
+         end loop;
          L.Rule.Sel_Count := L.Rule.Sel_Count + 1;
          L.Rule.Selections (L.Rule.Sel_Count).Name := R.Value;
          L.Rule.Selections (L.Rule.Sel_Count).Field_Count := 0;
@@ -2157,7 +2252,8 @@ package IP renames Sigma_Verdict.IP;
             return I;
          end if;
       end loop;
-      Fail (L, Load_Unknown_Condition, Loc);
+      Fail (L, Load_Unresolved_Condition,
+            (if Loc = 0 then L.Cond_Loc else Loc));
       return 0;
    end Resolve_Ref;
 
@@ -2251,6 +2347,7 @@ package IP renames Sigma_Verdict.IP;
                declare
                   P      : constant String := Tok (Pos);
                   Prefix : E.Field_Name := E.To_Field_Name ("").Value;
+                  Named_Prefix : Boolean := False;
                begin
                   if P = "them" or else P = "*" then
                      Pos := Pos + 1;
@@ -2269,7 +2366,26 @@ package IP renames Sigma_Verdict.IP;
                         end if;
                         Prefix := FR.Value;
                      end;
+                     Named_Prefix := True;
                      Pos := Pos + 1;
+                  end if;
+                  if Named_Prefix then
+                     declare
+                        Found : Natural := 0;
+                     begin
+                        for I in 1 .. L.Rule.Sel_Count loop
+                           if E.Has_Prefix
+                             (L.Rule.Selections (I).Name, Prefix)
+                           then
+                              Found := Found + 1;
+                           end if;
+                        end loop;
+                        if Found = 0 then
+                           Fail (L, Load_Unresolved_Condition,
+                                 L.Cond_Loc);
+                           return;
+                        end if;
+                     end;
                   end if;
                   if Is_One then
                      Idx := New_Node
@@ -2628,27 +2744,110 @@ package IP renames Sigma_Verdict.IP;
       F.Expects_Key := True;
       case F.Kind is
          when F_Root =>
-            if Pending_Key (L) = "condition" then
-               if Text'Length > Max_Cond_Length then
+            declare
+               Key : constant String := Pending_Key (L);
+            begin
+               if Key = "title" then
+                  if L.Seen_Title then
+                     Fail (L, Load_Bad_Metadata, Loc);
+                     return;
+                  end if;
+                  if Text'Length > Max_Metadata_Length then
+                     Fail (L, Load_Too_Long, Loc);
+                     return;
+                  end if;
+                  if not Is_Metadata_Text (Text) then
+                     Fail (L, Load_Bad_Metadata, Loc);
+                     return;
+                  end if;
+                  L.Seen_Title := True;
+               elsif Key = "id" then
+                  if L.Seen_Id then
+                     Fail (L, Load_Bad_Metadata, Loc);
+                     return;
+                  end if;
+                  if not Is_UUID (Text) then
+                     Fail (L, Load_Bad_Metadata, Loc);
+                     return;
+                  end if;
+                  L.Seen_Id := True;
+               elsif Key = "status" then
+                  if L.Seen_Status then
+                     Fail (L, Load_Bad_Metadata, Loc);
+                     return;
+                  end if;
+                  if not Is_Status_Value (Text) then
+                     Fail (L, Load_Bad_Metadata, Loc);
+                     return;
+                  end if;
+                  L.Seen_Status := True;
+               elsif Key = "license" then
+                  if L.Seen_License then
+                     Fail (L, Load_Bad_Metadata, Loc);
+                     return;
+                  end if;
+                  if Text'Length > Max_Metadata_Length then
+                     Fail (L, Load_Too_Long, Loc);
+                     return;
+                  end if;
+                  if not Is_Metadata_Text (Text) then
+                     Fail (L, Load_Bad_Metadata, Loc);
+                     return;
+                  end if;
+                  L.Seen_License := True;
+               elsif Key = "logsource" or else Key = "detection"
+                 or else Key = "condition"
+               then
+                  --  These are mapping/scalar slots with fixed shapes;
+                  --  a scalar here is a schema error, not metadata.
+                  Fail (L, Load_Bad_Metadata, Loc);
+                  return;
+               end if;
+               --  Other root scalars (author, level, date, ...) are
+               --  accepted metadata and intentionally ignored.
+            end;
+         when F_Logsource =>
+            declare
+               Key : constant String := Pending_Key (L);
+            begin
+               if not Is_Logsource_Key (Key) then
+                  Fail (L, Load_Bad_Metadata, Loc);
+                  return;
+               end if;
+               if Text'Length > Max_Metadata_Length then
                   Fail (L, Load_Too_Long, Loc);
                   return;
                end if;
-               L.Cond_Len := Text'Length;
-               L.Cond (1 .. Text'Length) := Text;
-               L.Have_Cond := True;
-            end if;
-            --  All other root scalars (title, id, status, ...) are
-            --  metadata and intentionally ignored.
+               if not Is_Metadata_Text (Text) then
+                  Fail (L, Load_Bad_Metadata, Loc);
+                  return;
+               end if;
+               L.Log_Entries := L.Log_Entries + 1;
+               if Is_Logsource_Classifier (Key) then
+                  L.Log_Classifier := True;
+               end if;
+            end;
          when F_Detection =>
             --  `condition` lives under `detection` in real Sigma rules.
             if Pending_Key (L) = "condition" then
+               if L.Seen_Condition then
+                  Fail (L, Load_Bad_Metadata, Loc);
+                  return;
+               end if;
                if Text'Length > Max_Cond_Length then
                   Fail (L, Load_Too_Long, Loc);
                   return;
                end if;
                L.Cond_Len := Text'Length;
                L.Cond (1 .. Text'Length) := Text;
+               L.Cond_Loc := Loc;
                L.Have_Cond := True;
+               L.Seen_Condition := True;
+            else
+               --  Detection entries are mappings (selections) or the
+               --  scalar condition; a bare scalar is malformed.
+               Fail (L, Load_Bad_Metadata, Loc);
+               return;
             end if;
          when F_Selection =>
             Add_Scalar_Field
@@ -2674,15 +2873,40 @@ package IP renames Sigma_Verdict.IP;
       F.Expects_Key := True;
       case F.Kind is
          when F_Root =>
-            if Key = "detection" then
+            if Key = "title" or else Key = "id"
+              or else Key = "status" or else Key = "license"
+              or else Key = "condition"
+            then
+               Fail (L, Load_Bad_Metadata, Loc);
+               return;
+            elsif Key = "logsource" then
+               if L.Seen_Logsource then
+                  Fail (L, Load_Bad_Metadata, Loc);
+                  return;
+               end if;
+               L.Seen_Logsource := True;
+               Push (L, F_Logsource, Loc);
+            elsif Key = "detection" then
+               if L.Seen_Detection then
+                  Fail (L, Load_Bad_Metadata, Loc);
+                  return;
+               end if;
+               L.Seen_Detection := True;
                Push (L, F_Detection, Loc);
                L.In_Detect := True;
             else
-               --  logsource and other metadata subtrees are skipped.
+               --  Other metadata subtrees (references, tags, ...).
                Push (L, F_Skip, Loc);
             end if;
+         when F_Logsource =>
+            --  logsource values are scalars; collections are malformed.
+            Fail (L, Load_Bad_Metadata, Loc);
          when F_Detection =>
-            Open_Selection (L, Key, Loc);
+            if Key = "condition" then
+               Fail (L, Load_Bad_Metadata, Loc);
+            else
+               Open_Selection (L, Key, Loc);
+            end if;
          when F_Selection =>
             --  A mapping as a field value is outside Phase 1.
             Fail (L, Load_Unknown_Condition, Loc);
@@ -2722,9 +2946,22 @@ package IP renames Sigma_Verdict.IP;
             --  the scalar/sequence-end handlers redirect them to the
             --  selection frame below.
             Push (L, F_Skip, Loc);
-         when others =>
-            --  Sequences outside a selection value are not Phase 1
-            --  (e.g. a list-valued condition); reject explicitly.
+         when F_Root =>
+            if Pending_Key (L) = "title" or else Pending_Key (L) = "id"
+              or else Pending_Key (L) = "status"
+              or else Pending_Key (L) = "license"
+              or else Pending_Key (L) = "logsource"
+              or else Pending_Key (L) = "detection"
+              or else Pending_Key (L) = "condition"
+            then
+               Fail (L, Load_Bad_Metadata, Loc);
+               return;
+            end if;
+            --  List-valued metadata (tags, references, ...).
+            Push (L, F_Skip, Loc);
+         when F_Logsource | F_Detection =>
+            Fail (L, Load_Bad_Metadata, Loc);
+         when F_Skip =>
             Fail (L, Load_Unknown_Condition, Loc);
             Push (L, F_Skip, Loc);
       end case;
@@ -2810,7 +3047,15 @@ package IP renames Sigma_Verdict.IP;
          end case;
       end loop;
       if L.Error = Load_Ok then
-         if L.Rule.Sel_Count = 0 then
+         if not L.Seen_Title then
+            Fail (L, Load_Missing_Field, 0);
+         elsif not L.Seen_Logsource then
+            Fail (L, Load_Missing_Field, 0);
+         elsif not L.Seen_Detection then
+            Fail (L, Load_Missing_Field, 0);
+         elsif L.Log_Entries = 0 or else not L.Log_Classifier then
+            Fail (L, Load_Bad_Metadata, 0);
+         elsif L.Rule.Sel_Count = 0 then
             Fail (L, Load_Empty_Rule, 0);
          elsif not L.Have_Cond then
             Fail (L, Load_Empty_Rule, 0);

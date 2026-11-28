@@ -1,0 +1,7 @@
+title: Missing condition vector
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID: 4728
