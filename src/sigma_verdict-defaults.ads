@@ -7,8 +7,12 @@
 --  unless a deployment needs different capacities (then instantiate
 --  Sigma_Verdict.Engine with explicit formals).
 
+with Sigma_Verdict.Correlation;
 with Sigma_Verdict.Engine;
+with Sigma_Verdict.Group_Keys;
 with Sigma_Verdict.Limits;
+with Sigma_Verdict.Temporal_Window;
+with Sigma_Verdict.Value_Window;
 
 package Sigma_Verdict.Defaults with SPARK_Mode is
 
@@ -27,5 +31,20 @@ package Sigma_Verdict.Defaults with SPARK_Mode is
        Max_View_Length         => Limits.Default_View_Length,
        Max_Placeholders        => Limits.Default_Placeholders,
        Max_Placeholder_Values  => Limits.Default_Placeholder_Values);
+
+   package Correlation is new Sigma_Verdict.Correlation
+     (Max_Events => Limits.Default_Correlation_Events);
+
+   package Value_Window is new Sigma_Verdict.Value_Window
+     (Max_Events       => Limits.Default_Correlation_Events,
+      Max_Value_Length => Limits.Default_Correlation_Value_Length);
+
+   package Temporal_Window is new Sigma_Verdict.Temporal_Window
+     (Max_Events => Limits.Default_Correlation_Events,
+      Max_Rules  => Limits.Default_Correlation_Rules);
+
+   package Group_Keys is new Sigma_Verdict.Group_Keys
+     (Max_Groups     => Limits.Default_Correlation_Groups,
+      Max_Key_Length => Limits.Default_Correlation_Value_Length);
 
 end Sigma_Verdict.Defaults;

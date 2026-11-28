@@ -46,4 +46,10 @@ package Sigma_Verdict.Boundary with SPARK_Mode => Off is
    --  Detail carries the 1-based byte offset of the failure when known,
    --  else 0. Rule is Empty_Rule unless Error = Load_Ok.
 
+   --  Parse a Sigma timeframe (`30s`, `5m`, `1h`, `1d`, `2w`) into
+   --  seconds (P5 window ticks). Ok = False for an empty value, a
+   --  missing/unknown suffix, a non-digit, a zero span or overflow.
+   procedure Parse_Timeframe
+     (Text : String; Ticks : out Natural; Ok : out Boolean);
+
 end Sigma_Verdict.Boundary;

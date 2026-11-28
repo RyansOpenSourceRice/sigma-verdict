@@ -97,10 +97,23 @@ the P5 state model. Distinct `count(field)` and `near` are
 loader-rejected (`near` stays out per D3).
 
 ## P5 — Correlations
-`event_count`, `value_count`, `temporal`, `temporal_ordered` on the
-D1 state model: new generic with caller-owned bounded ring-buffer
-window (capacities as generics); `timeframe` parsed in boundary, core
-counts ticks. Stateless `Evaluate` is untouched.
+As built (P5a): `Sigma_Verdict.Correlation` generic with a
+caller-owned bounded ring window (monotonic ticks, overwrite-oldest),
+`Count_In_Window`, `Holds`/`Matches`; boundary `Parse_Timeframe`
+maps `s`/`m`/`h`/`d`/`w` to seconds. Shared `Sigma_Verdict.Time`
+and `Sigma_Verdict.Threshold` hold the common types.
+As built (P5b): `Sigma_Verdict.Value_Window` stores bounded
+`(tick, value)` observations and counts distinct values in the same
+half-open window (`Distinct_In_Window`/`Matches`).
+As built (P5c): `Sigma_Verdict.Temporal_Window` stores bounded
+`(tick, rule)` observations, `All_Seen` implements `temporal` and
+`Ordered` implements `temporal_ordered`; the ring is walked in
+chronological order for the ordered case.
+As built (P5d): `Sigma_Verdict.Group_Keys` is a caller-owned,
+append-only bounded key-to-slot table (`Find`/`Find_Or_Create`);
+callers keep their windows in the parallel slots.
+Remaining: correlation-rule YAML loading and rule-reference
+resolution. Stateless `Evaluate` is untouched.
 
 ## P6 — Validation hardening + corpus
 Loader-side schema checks (required `title`/`logsource`/`detection`,

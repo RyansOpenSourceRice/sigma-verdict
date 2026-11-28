@@ -63,4 +63,16 @@ package Sigma_Verdict.Limits with SPARK_Mode is
    --  Values per placeholder name (matched as OR alternatives).
    Default_Placeholder_Values : constant := 8;
 
+   --  Retained observations per correlation group window (P5).
+   Default_Correlation_Events : constant := 256;
+
+   --  Field value kept per observation in a value_count window (P5).
+   Default_Correlation_Value_Length : constant := 256;
+
+   --  Distinct rule/event types in a temporal correlation (P5).
+   Default_Correlation_Rules : constant := 16;
+
+   --  Concurrent group keys tracked by a correlation caller (P5).
+   Default_Correlation_Groups : constant := 64;
+
 end Sigma_Verdict.Limits;

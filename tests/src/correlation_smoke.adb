@@ -1,0 +1,219 @@
+with Ada.Text_IO;
+with Sigma_Verdict.Boundary;
+with Sigma_Verdict.Correlation;
+with Sigma_Verdict.Group_Keys;
+with Sigma_Verdict.Threshold;
+with Sigma_Verdict.Temporal_Window;
+with Sigma_Verdict.Time;
+with Sigma_Verdict.Value_Window;
+
+--  P5 state-model smoke: timeframe parsing + bounded window counting.
+procedure Correlation_Smoke is
+
+   package Corr is new Sigma_Verdict.Correlation (Max_Events => 4);
+   package Values is new Sigma_Verdict.Value_Window
+     (Max_Events => 4, Max_Value_Length => 8);
+   package Temporal is new Sigma_Verdict.Temporal_Window
+     (Max_Events => 4, Max_Rules => 3);
+   package Groups is new Sigma_Verdict.Group_Keys
+     (Max_Groups => 2, Max_Key_Length => 8);
+   use Corr;
+   use Sigma_Verdict.Threshold;
+   use type Sigma_Verdict.Time.Tick;
+
+   W : Window;
+
+   procedure Check (Cond : Boolean; Name : String) is
+   begin
+      if not Cond then
+         raise Program_Error with "FAILED: " & Name;
+      end if;
+   end Check;
+
+   procedure Expect_Time (Text : String; Want : Natural) is
+      T  : Natural;
+      Ok : Boolean;
+   begin
+      Sigma_Verdict.Boundary.Parse_Timeframe (Text, T, Ok);
+      Check (Ok and then T = Want, "timeframe " & Text);
+   end Expect_Time;
+
+   procedure Expect_Bad_Time (Text : String) is
+      T  : Natural;
+      Ok : Boolean;
+   begin
+      Sigma_Verdict.Boundary.Parse_Timeframe (Text, T, Ok);
+      Check (not Ok and then T = 0, "bad timeframe " & Text);
+   end Expect_Bad_Time;
+
+begin
+   Expect_Time ("30s", 30);
+   Expect_Time ("5m", 300);
+   Expect_Time ("1h", 3_600);
+   Expect_Time ("1d", 86_400);
+   Expect_Time ("2w", 1_209_600);
+   Expect_Bad_Time ("");
+   Expect_Bad_Time ("5");
+   Expect_Bad_Time ("5x");
+   Expect_Bad_Time ("0s");
+   Expect_Bad_Time ("+5m");
+   Expect_Bad_Time ("999999999999999999999h");
+   Ada.Text_IO.Put_Line ("timeframe: parse checks passed");
+
+   W := Empty_Window;
+   Check (Count_In_Window (W, 100, 10) = 0, "empty window");
+   Check (not Matches (W, 100, 10, Cmp_GT, 0), "empty no match");
+
+   Observe (W, 10);
+   Observe (W, 20);
+   Observe (W, 30);
+   Observe (W, 40);
+   Check (W.Count = 4 and then W.Last = 40, "window full");
+   Check (Count_In_Window (W, 40, 100) = 4, "window all retained");
+   Check (Count_In_Window (W, 40, 25) = 3, "window span 25");
+
+   --  Capacity 4: 50 overwrites the oldest (10), then 60 overwrites 20.
+   Observe (W, 50);
+   Check (W.Count = 4 and then W.Last = 50, "wrapped count");
+   Check (Count_In_Window (W, 50, 100) = 4, "wrapped retained");
+   Check (Count_In_Window (W, 50, 25) = 3, "wrapped span 25");
+
+   Observe (W, 60);
+   Check (Count_In_Window (W, 60, 20) = 2, "wrapped span 20");
+   Check (Matches (W, 60, 20, Cmp_GT, 2) = False, "gt threshold");
+   Check (Matches (W, 60, 20, Cmp_GTE, 2), "gte threshold");
+   Check (Matches (W, 60, 20, Cmp_EQ, 2), "eq threshold");
+   Check (Matches (W, 60, 20, Cmp_LT, 2) = False, "lt threshold");
+   Check (Matches (W, 60, 20, Cmp_LTE, 2), "lte threshold");
+
+   --  Saturating low edge: Now < span means every retained tick is in.
+   Check (Count_In_Window (W, 5, 100) = 0, "future ticks excluded");
+   Check (Count_In_Window (W, 60, 100) = 4, "all retained");
+
+   Clear (W);
+   Check (W.Count = 0 and then W.Last = 0, "clear");
+   Check (Count_In_Window (W, 100, 10) = 0, "clear count");
+
+   Ada.Text_IO.Put_Line ("window: count/match checks passed");
+
+   declare
+      VW : Values.Window;
+      VA : constant Values.Value_Text := Values.To_Value ("alice").Value;
+      VB : constant Values.Value_Text := Values.To_Value ("bob").Value;
+      VC : constant Values.Value_Text := Values.To_Value ("carol").Value;
+   begin
+      Check (Values.To_Value ("toolongvalue").Ok = False,
+             "value over capacity");
+      Check (Values.Same (VA, VA), "value same");
+      Check (not Values.Same (VA, VB), "value different");
+
+      VW := Values.Empty_Window;
+      Values.Observe (VW, 10, VA);
+      Values.Observe (VW, 20, VB);
+      Values.Observe (VW, 30, VA);
+      Values.Observe (VW, 40, VC);
+      Check (Values.Distinct_In_Window (VW, 40, 100) = 3,
+             "distinct all");
+      Check (Values.Distinct_In_Window (VW, 40, 25) = 3,
+             "distinct span 25");
+      Check (Values.Distinct_In_Window (VW, 40, 15) = 2,
+             "distinct span 15");
+
+      Values.Observe (VW, 50, VB);
+      Check (Values.Distinct_In_Window (VW, 50, 100) = 3,
+             "distinct wrapped");
+      Check (Values.Distinct_In_Window (VW, 50, 20) = 2,
+             "distinct wrapped span 20");
+      Check (not Values.Matches (VW, 50, 20, Cmp_GT, 2),
+             "value gt threshold");
+      Check (Values.Matches (VW, 50, 20, Cmp_GTE, 2),
+             "value gte threshold");
+
+      Values.Clear (VW);
+      Check (Values.Distinct_In_Window (VW, 50, 20) = 0,
+             "value clear");
+   end;
+   Ada.Text_IO.Put_Line ("value window: distinct/match checks passed");
+
+   declare
+      TW  : Temporal.Window;
+      Req : Temporal.Rule_Set;
+      Seq : Temporal.Rule_Array := [1, 2, 3];
+   begin
+      TW := Temporal.Empty_Window;
+      Req := [others => False];
+      Check (Temporal.All_Seen (TW, 100, 10, Req), "temporal empty set");
+      Check (Temporal.Ordered (TW, 100, 10, 0, Seq), "ordered empty");
+
+      Temporal.Observe (TW, 10, 1);
+      Temporal.Observe (TW, 20, 2);
+      Temporal.Observe (TW, 30, 3);
+      Temporal.Observe (TW, 40, 1);
+
+      Req (1) := True;
+      Req (2) := True;
+      Check (Temporal.All_Seen (TW, 40, 100, Req), "temporal 1+2");
+      Req (3) := True;
+      Check (Temporal.All_Seen (TW, 40, 100, Req), "temporal 1+2+3");
+      Req (1) := False;
+      Check (Temporal.All_Seen (TW, 40, 15, Req) = False,
+             "temporal 2+3 outside span");
+
+      Seq := [1, 2, 3];
+      Check (Temporal.Ordered (TW, 40, 100, 3, Seq), "ordered 1,2,3");
+      Check (Temporal.Ordered (TW, 40, 15, 3, Seq) = False,
+             "ordered outside span");
+      Seq := [1, 3, 2];
+      Check (Temporal.Ordered (TW, 40, 100, 3, Seq) = False,
+             "ordered 1,3,2");
+      Seq := [2, 1, 1];
+      Check (Temporal.Ordered (TW, 40, 100, 2, Seq), "ordered 2,1");
+
+      --  Ring wrap: 50 overwrites 10; logical order is 20, 30, 40, 50.
+      Temporal.Observe (TW, 50, 2);
+      Check (Temporal.Observation_At (TW, 1).Rule = 2, "wrap first");
+      Check (Temporal.Observation_At (TW, 4).Rule = 2, "wrap last");
+      Req := [others => True];
+      Check (Temporal.All_Seen (TW, 50, 100, Req), "wrap all seen");
+      Seq := [2, 3, 1];
+      Check (Temporal.Ordered (TW, 50, 100, 3, Seq), "wrap ordered 2,3,1");
+      Seq := [1, 2, 3];
+      Check (Temporal.Ordered (TW, 50, 100, 3, Seq) = False,
+             "wrap ordered 1,2,3");
+
+      Temporal.Clear (TW);
+      Req := [others => False];
+      Check (Temporal.All_Seen (TW, 100, 10, Req), "temporal clear");
+   end;
+   Ada.Text_IO.Put_Line ("temporal window: seen/ordered checks passed");
+
+   declare
+      GT   : Groups.Table;
+      K1   : constant Groups.Key_Text := Groups.To_Key ("user1").Value;
+      K2   : constant Groups.Key_Text := Groups.To_Key ("user2").Value;
+      K3   : constant Groups.Key_Text := Groups.To_Key ("user3").Value;
+      Slot : Natural;
+      Ok   : Boolean;
+   begin
+      Check (Groups.To_Key ("toolongkey").Ok = False,
+             "group key capacity");
+      GT := Groups.Empty_Table;
+      Check (Groups.Find (GT, K1) = 0, "group absent");
+      Groups.Find_Or_Create (GT, K1, Slot, Ok);
+      Check (Ok and then Slot = 1, "group create first");
+      Check (Groups.Find (GT, K1) = 1, "group find first");
+      Groups.Find_Or_Create (GT, K2, Slot, Ok);
+      Check (Ok and then Slot = 2, "group create second");
+      Groups.Find_Or_Create (GT, K1, Slot, Ok);
+      Check (Ok and then Slot = 1 and then GT.Count = 2,
+             "group reuse");
+      Groups.Find_Or_Create (GT, K3, Slot, Ok);
+      Check (not Ok and then Slot = 0 and then GT.Count = 2,
+             "group full");
+
+      Groups.Clear (GT);
+      Check (GT.Count = 0 and then Groups.Find (GT, K1) = 0,
+             "group clear");
+   end;
+   Ada.Text_IO.Put_Line ("group keys: find/create checks passed");
+end Correlation_Smoke;
