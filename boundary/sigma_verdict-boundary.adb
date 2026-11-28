@@ -2830,4 +2830,47 @@ package IP renames Sigma_Verdict.IP;
          Detail := 0;
    end Load_Detection;
 
+   procedure Parse_Timeframe
+     (Text : String; Ticks : out Natural; Ok : out Boolean)
+   is
+      Acc  : Natural := 0;
+      D    : Natural;
+      Mult : Natural;
+   begin
+      Ticks := 0;
+      Ok := False;
+      if Text'Length < 2 then
+         return;
+      end if;
+      for I in Text'First .. Text'Last - 1 loop
+         if Text (I) not in '0' .. '9' then
+            return;
+         end if;
+         D := Character'Pos (Text (I)) - Character'Pos ('0');
+         if Acc > (Natural'Last - D) / 10 then
+            return;
+         end if;
+         Acc := Acc * 10 + D;
+      end loop;
+      case Text (Text'Last) is
+         when 's' =>
+            Mult := 1;
+         when 'm' =>
+            Mult := 60;
+         when 'h' =>
+            Mult := 3_600;
+         when 'd' =>
+            Mult := 86_400;
+         when 'w' =>
+            Mult := 604_800;
+         when others =>
+            return;
+      end case;
+      if Acc = 0 or else Acc > Natural'Last / Mult then
+         return;
+      end if;
+      Ticks := Acc * Mult;
+      Ok := True;
+   end Parse_Timeframe;
+
 end Sigma_Verdict.Boundary;

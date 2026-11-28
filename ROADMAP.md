@@ -97,10 +97,14 @@ the P5 state model. Distinct `count(field)` and `near` are
 loader-rejected (`near` stays out per D3).
 
 ## P5 — Correlations
-`event_count`, `value_count`, `temporal`, `temporal_ordered` on the
-D1 state model: new generic with caller-owned bounded ring-buffer
-window (capacities as generics); `timeframe` parsed in boundary, core
-counts ticks. Stateless `Evaluate` is untouched.
+As built (P5a): `Sigma_Verdict.Correlation` generic with a
+caller-owned bounded ring window (monotonic ticks, overwrite-oldest),
+`Count_In_Window`, `Holds`/`Matches`; boundary `Parse_Timeframe`
+maps `s`/`m`/`h`/`d`/`w` to seconds. Stateless `Evaluate` is
+untouched.
+Remaining: `value_count`, `temporal`, `temporal_ordered`, group-key
+management, correlation-rule YAML loading and rule-reference
+resolution.
 
 ## P6 — Validation hardening + corpus
 Loader-side schema checks (required `title`/`logsource`/`detection`,

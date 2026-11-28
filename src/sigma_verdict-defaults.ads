@@ -7,6 +7,7 @@
 --  unless a deployment needs different capacities (then instantiate
 --  Sigma_Verdict.Engine with explicit formals).
 
+with Sigma_Verdict.Correlation;
 with Sigma_Verdict.Engine;
 with Sigma_Verdict.Limits;
 
@@ -27,5 +28,8 @@ package Sigma_Verdict.Defaults with SPARK_Mode is
        Max_View_Length         => Limits.Default_View_Length,
        Max_Placeholders        => Limits.Default_Placeholders,
        Max_Placeholder_Values  => Limits.Default_Placeholder_Values);
+
+   package Correlation is new Sigma_Verdict.Correlation
+     (Max_Events => Limits.Default_Correlation_Events);
 
 end Sigma_Verdict.Defaults;

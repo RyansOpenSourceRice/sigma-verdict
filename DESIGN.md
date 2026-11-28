@@ -77,6 +77,12 @@ YAML text --[boundary, SPARK off]--> Compiled_Rule --[core, SPARK Silver]--> Eva
   (base, group fields, comparator, threshold) but evaluates
   fail-closed until the P5 state model; `near` stays an explicit
   error.
+- Correlation windows (P5 start) live in a separate generic:
+  caller-owned bounded ring of monotonic ticks, `Count_In_Window`
+  over `(Now - span, Now]`, and `Holds`/`Matches` for the five
+  comparison operators. The boundary maps Sigma timeframes
+  (`s`/`m`/`h`/`d`/`w`) to seconds; correlation-rule YAML loading and
+  value/temporal types are follow-ups.
 - Recursion in `Eval_Node` carries fuel (`Max_Condition_Nodes`) so a
   cyclic node graph fails closed instead of overflowing the stack.
 - No `use` clauses across package boundaries in spec files; explicit
@@ -138,8 +144,7 @@ runs flow then Silver with a timestamped log, a memory-sample log,
 `proof/README.md` for the OOM postmortem and recovery steps.
 
 ## Non-goals
-`re`/wildcard matching (needs Thompson NFA Pike VM, like
-`shacl-ada`'s `sh:pattern`), `near`/`aggregation`, multi-document
-streams, non-UTF-8 input handling beyond adayaml, graduating
-`Sigma_Verdict.IP` to a standalone Alire crate (explicit future,
-shaped for by the seam).
+`near`, legacy aggregation evaluation (parsed but deferred to the P5
+state model), correlation-rule YAML loading, multi-document streams,
+non-UTF-8 input handling beyond adayaml, graduating `Sigma_Verdict.IP`
+to a standalone Alire crate (explicit future, shaped for by the seam).

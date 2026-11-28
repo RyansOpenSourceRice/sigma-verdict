@@ -63,4 +63,7 @@ package Sigma_Verdict.Limits with SPARK_Mode is
    --  Values per placeholder name (matched as OR alternatives).
    Default_Placeholder_Values : constant := 8;
 
+   --  Retained observations per correlation group window (P5).
+   Default_Correlation_Events : constant := 256;
+
 end Sigma_Verdict.Limits;
