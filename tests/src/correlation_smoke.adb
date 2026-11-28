@@ -262,6 +262,10 @@ begin
    Check (CSpec.Cmp = Cmp_GTE and then CSpec.Threshold = 100,
           "event_count condition");
 
+   Load_Corr ("tests/corpus/corr_neq.yml");
+   Check (CSpec.Cmp = Cmp_NEQ and then CSpec.Threshold = 5,
+          "event_count neq condition");
+
    Load_Corr ("tests/corpus/corr_value_count.yml");
    Check (CSpec.Typ = Sigma_Verdict.Correlation_Spec.Value_Count,
           "value_count type");
