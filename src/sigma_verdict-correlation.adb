@@ -10,20 +10,20 @@ package body Sigma_Verdict.Correlation with SPARK_Mode is
       W.Last := 0;
    end Clear;
 
-   procedure Observe (W : in out Window; Time : Tick) is
+   procedure Observe (W : in out Window; Stamp : Tick) is
    begin
       if W.Count < Max_Events then
          W.Count := W.Count + 1;
-         W.Events (W.Count) := (Time => Time);
+         W.Events (W.Count) := (Time => Stamp);
       else
-         W.Events (W.Next) := (Time => Time);
+         W.Events (W.Next) := (Time => Stamp);
          if W.Next = Max_Events then
             W.Next := 1;
          else
             W.Next := W.Next + 1;
          end if;
       end if;
-      W.Last := Time;
+      W.Last := Stamp;
    end Observe;
 
    function Count_In_Window
@@ -40,24 +40,5 @@ package body Sigma_Verdict.Correlation with SPARK_Mode is
       end loop;
       return Result;
    end Count_In_Window;
-
-   function Holds
-     (C : Compare_Kind; Value : Event_Count; Threshold : Natural)
-      return Boolean
-   is
-   begin
-      case C is
-         when Cmp_GT =>
-            return Value > Threshold;
-         when Cmp_GTE =>
-            return Value >= Threshold;
-         when Cmp_LT =>
-            return Value < Threshold;
-         when Cmp_LTE =>
-            return Value <= Threshold;
-         when Cmp_EQ =>
-            return Value = Threshold;
-      end case;
-   end Holds;
 
 end Sigma_Verdict.Correlation;

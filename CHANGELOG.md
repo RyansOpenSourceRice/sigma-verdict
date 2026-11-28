@@ -6,11 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 ### Added
-- P5 state-model slice: `Sigma_Verdict.Correlation` generic
-  (caller-owned bounded ring window, event counts and threshold
-  tests) and `Sigma_Verdict.Boundary.Parse_Timeframe` (`30s`, `5m`,
-  `1h`, `1d`, `2w` to seconds). Correlation-rule loading and
-  value/temporal types remain P5 follow-ups.
+- P5 state-model slice: shared `Sigma_Verdict.Time` and
+  `Sigma_Verdict.Threshold`, `Sigma_Verdict.Correlation`
+  (caller-owned event-count window), `Sigma_Verdict.Value_Window`
+  (distinct values in the same window) and
+  `Sigma_Verdict.Boundary.Parse_Timeframe` (`30s`, `5m`, `1h`, `1d`,
+  `2w` to seconds). Correlation-rule loading, group keys and temporal
+  types remain P5 follow-ups.
 - Condition grammar (P4a): parentheses (including adjacent to
   identifiers), `1 of them` / `all of them`, and `1 of *` / `all of *`.
   `not` now binds a parenthesized group; name-prefix selectors keep

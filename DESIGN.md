@@ -77,12 +77,15 @@ YAML text --[boundary, SPARK off]--> Compiled_Rule --[core, SPARK Silver]--> Eva
   (base, group fields, comparator, threshold) but evaluates
   fail-closed until the P5 state model; `near` stays an explicit
   error.
-- Correlation windows (P5 start) live in a separate generic:
-  caller-owned bounded ring of monotonic ticks, `Count_In_Window`
-  over `(Now - span, Now]`, and `Holds`/`Matches` for the five
-  comparison operators. The boundary maps Sigma timeframes
-  (`s`/`m`/`h`/`d`/`w`) to seconds; correlation-rule YAML loading and
-  value/temporal types are follow-ups.
+- Correlation windows (P5) live in separate generics:
+  `Sigma_Verdict.Correlation` keeps monotonic ticks and counts events;
+  `Sigma_Verdict.Value_Window` keeps `(tick, value)` pairs and counts
+  distinct values. Both expose `In_Window` over `(Now - span, Now]`
+  and `Holds`/`Matches` for the five comparison operators, sharing
+  `Sigma_Verdict.Time` and `Sigma_Verdict.Threshold`. The boundary
+  maps Sigma timeframes (`s`/`m`/`h`/`d`/`w`) to seconds;
+  correlation-rule YAML loading, group-key management and
+  temporal types are follow-ups.
 - Recursion in `Eval_Node` carries fuel (`Max_Condition_Nodes`) so a
   cyclic node graph fails closed instead of overflowing the stack.
 - No `use` clauses across package boundaries in spec files; explicit

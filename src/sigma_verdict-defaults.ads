@@ -10,6 +10,7 @@
 with Sigma_Verdict.Correlation;
 with Sigma_Verdict.Engine;
 with Sigma_Verdict.Limits;
+with Sigma_Verdict.Value_Window;
 
 package Sigma_Verdict.Defaults with SPARK_Mode is
 
@@ -31,5 +32,9 @@ package Sigma_Verdict.Defaults with SPARK_Mode is
 
    package Correlation is new Sigma_Verdict.Correlation
      (Max_Events => Limits.Default_Correlation_Events);
+
+   package Value_Window is new Sigma_Verdict.Value_Window
+     (Max_Events       => Limits.Default_Correlation_Events,
+      Max_Value_Length => Limits.Default_Correlation_Value_Length);
 
 end Sigma_Verdict.Defaults;

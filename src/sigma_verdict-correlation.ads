@@ -14,18 +14,18 @@
 --  overflow can compare Count with Max_Events before observing.
 
 with Sigma_Verdict.Limits;
+with Sigma_Verdict.Threshold;
+with Sigma_Verdict.Time;
 
 generic
    Max_Events : Positive := Limits.Default_Correlation_Events;
 package Sigma_Verdict.Correlation with SPARK_Mode is
 
-   --  Monotonic tick (seconds in the default boundary mapping).
-   type Tick is new Natural;
+   use type Time.Tick;
 
-   --  Positive time span in ticks (Sigma timeframe).
-   subtype Span is Positive;
-
-   type Compare_Kind is (Cmp_GT, Cmp_GTE, Cmp_LT, Cmp_LTE, Cmp_EQ);
+   subtype Tick is Time.Tick;
+   subtype Span is Time.Span;
+   subtype Compare_Kind is Threshold.Kind;
 
    type Observation is record
       Time : Tick := 0;
@@ -50,16 +50,14 @@ package Sigma_Verdict.Correlation with SPARK_Mode is
    --  Resets counts; Events stays stale but unreachable because every
    --  reader gates on W.Count.
 
-   procedure Observe (W : in out Window; Time : Tick)
-     with Pre  => W.Count = 0 or else Time >= W.Last,
-          Post => W.Last = Time and then W.Count >= W.Count'Old;
-   --  Appends Time. Ticks must be monotonic per window. When the
+   procedure Observe (W : in out Window; Stamp : Tick)
+     with Pre  => W.Count = 0 or else Stamp >= W.Last,
+          Post => W.Last = Stamp and then W.Count >= W.Count'Old;
+   --  Appends Stamp. Ticks must be monotonic per window. When the
    --  buffer is full the oldest observation is overwritten.
 
-   function In_Window (Time : Tick; Now : Tick; Length : Span) return Boolean is
-     (Time <= Now
-      and then (if Now >= Tick (Length) then Time > Now - Tick (Length)
-                else True));
+   function In_Window (Stamp : Tick; Now : Tick; Length : Span)
+      return Boolean renames Time.In_Window;
    --  Half-open window (Now - Length, Now], saturated at tick 0.
 
    function Count_In_Window
@@ -67,13 +65,13 @@ package Sigma_Verdict.Correlation with SPARK_Mode is
    --  Retained observations inside the half-open window.
 
    function Holds
-     (C : Compare_Kind; Value : Event_Count; Threshold : Natural)
-      return Boolean;
+     (C : Compare_Kind; Value : Natural; Limit : Natural)
+      return Boolean renames Threshold.Holds;
    --  Threshold test shared by every correlation type.
 
    function Matches
      (W : Window; Now : Tick; Length : Span;
-      C : Compare_Kind; Threshold : Natural) return Boolean is
-     (Holds (C, Count_In_Window (W, Now, Length), Threshold));
+      C : Compare_Kind; Limit : Natural) return Boolean is
+     (Holds (C, Count_In_Window (W, Now, Length), Limit));
 
 end Sigma_Verdict.Correlation;

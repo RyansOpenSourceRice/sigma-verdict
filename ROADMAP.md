@@ -100,11 +100,14 @@ loader-rejected (`near` stays out per D3).
 As built (P5a): `Sigma_Verdict.Correlation` generic with a
 caller-owned bounded ring window (monotonic ticks, overwrite-oldest),
 `Count_In_Window`, `Holds`/`Matches`; boundary `Parse_Timeframe`
-maps `s`/`m`/`h`/`d`/`w` to seconds. Stateless `Evaluate` is
-untouched.
-Remaining: `value_count`, `temporal`, `temporal_ordered`, group-key
-management, correlation-rule YAML loading and rule-reference
-resolution.
+maps `s`/`m`/`h`/`d`/`w` to seconds. Shared `Sigma_Verdict.Time`
+and `Sigma_Verdict.Threshold` hold the common types.
+As built (P5b): `Sigma_Verdict.Value_Window` stores bounded
+`(tick, value)` observations and counts distinct values in the same
+half-open window (`Distinct_In_Window`/`Matches`).
+Remaining: `temporal`, `temporal_ordered`, group-key management,
+correlation-rule YAML loading and rule-reference resolution.
+Stateless `Evaluate` is untouched.
 
 ## P6 — Validation hardening + corpus
 Loader-side schema checks (required `title`/`logsource`/`detection`,

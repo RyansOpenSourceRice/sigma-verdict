@@ -66,4 +66,7 @@ package Sigma_Verdict.Limits with SPARK_Mode is
    --  Retained observations per correlation group window (P5).
    Default_Correlation_Events : constant := 256;
 
+   --  Field value kept per observation in a value_count window (P5).
+   Default_Correlation_Value_Length : constant := 256;
+
 end Sigma_Verdict.Limits;

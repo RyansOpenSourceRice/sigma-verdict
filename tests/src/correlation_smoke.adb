@@ -1,12 +1,19 @@
 with Ada.Text_IO;
 with Sigma_Verdict.Boundary;
 with Sigma_Verdict.Correlation;
+with Sigma_Verdict.Threshold;
+with Sigma_Verdict.Time;
+with Sigma_Verdict.Value_Window;
 
 --  P5 state-model smoke: timeframe parsing + bounded window counting.
 procedure Correlation_Smoke is
 
    package Corr is new Sigma_Verdict.Correlation (Max_Events => 4);
+   package Values is new Sigma_Verdict.Value_Window
+     (Max_Events => 4, Max_Value_Length => 8);
    use Corr;
+   use Sigma_Verdict.Threshold;
+   use type Sigma_Verdict.Time.Tick;
 
    W : Window;
 
@@ -82,4 +89,43 @@ begin
    Check (Count_In_Window (W, 100, 10) = 0, "clear count");
 
    Ada.Text_IO.Put_Line ("window: count/match checks passed");
+
+   declare
+      VW : Values.Window;
+      VA : constant Values.Value_Text := Values.To_Value ("alice").Value;
+      VB : constant Values.Value_Text := Values.To_Value ("bob").Value;
+      VC : constant Values.Value_Text := Values.To_Value ("carol").Value;
+   begin
+      Check (Values.To_Value ("toolongvalue").Ok = False,
+             "value over capacity");
+      Check (Values.Same (VA, VA), "value same");
+      Check (not Values.Same (VA, VB), "value different");
+
+      VW := Values.Empty_Window;
+      Values.Observe (VW, 10, VA);
+      Values.Observe (VW, 20, VB);
+      Values.Observe (VW, 30, VA);
+      Values.Observe (VW, 40, VC);
+      Check (Values.Distinct_In_Window (VW, 40, 100) = 3,
+             "distinct all");
+      Check (Values.Distinct_In_Window (VW, 40, 25) = 3,
+             "distinct span 25");
+      Check (Values.Distinct_In_Window (VW, 40, 15) = 2,
+             "distinct span 15");
+
+      Values.Observe (VW, 50, VB);
+      Check (Values.Distinct_In_Window (VW, 50, 100) = 3,
+             "distinct wrapped");
+      Check (Values.Distinct_In_Window (VW, 50, 20) = 2,
+             "distinct wrapped span 20");
+      Check (not Values.Matches (VW, 50, 20, Cmp_GT, 2),
+             "value gt threshold");
+      Check (Values.Matches (VW, 50, 20, Cmp_GTE, 2),
+             "value gte threshold");
+
+      Values.Clear (VW);
+      Check (Values.Distinct_In_Window (VW, 50, 20) = 0,
+             "value clear");
+   end;
+   Ada.Text_IO.Put_Line ("value window: distinct/match checks passed");
 end Correlation_Smoke;

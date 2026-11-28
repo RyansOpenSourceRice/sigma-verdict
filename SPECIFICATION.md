@@ -18,13 +18,15 @@
   `Error_Unsupported_Condition` until the P5 state model can count
   across events. Distinct `count(field)` and `near` remain
   loader-rejected.
-- P5 state-model slice: `Sigma_Verdict.Correlation` (caller-owned
-  bounded ring `Window`, monotonic `Tick`, `Observe`/`Clear`,
-  `Count_In_Window`, `Holds`/`Matches`) and
+- P5 state-model slice: shared `Sigma_Verdict.Time` (`Tick`/`Span`)
+  and `Sigma_Verdict.Threshold` (`Kind`/`Holds`),
+  `Sigma_Verdict.Correlation` (caller-owned event-count `Window`,
+  `Observe`/`Clear`, `Count_In_Window`, `Matches`),
+  `Sigma_Verdict.Value_Window` (bounded `(tick, value)` observations,
+  `Distinct_In_Window`, `Matches`) and
   `Sigma_Verdict.Boundary.Parse_Timeframe` (`s`/`m`/`h`/`d`/`w` to
-  seconds). Correlation-rule YAML loading and
-  `value_count`/`temporal*` remain P5 follow-ups; stateless
-  `Evaluate` is unchanged.
+  seconds). Correlation-rule YAML loading, group-key management and
+  `temporal*` remain P5 follow-ups; stateless `Evaluate` is unchanged.
 - `Field_Name` carries `Dynamic_Predicate (Length <= Max_Field_Length)`:
   only constructor-built names are valid; out-of-range `Length` fails
   fast instead of producing unprovable slices.
@@ -62,7 +64,7 @@
 | Legacy aggregation `base \| count() [by F {, F}] cmp N` | loads to `N_Count`; `Evaluate` `Unsupported` | P5 evaluation |
 | Distinct `count(field)` | `Load_Unknown_Condition` (P4b subset) | — |
 | `near` | `Load_Unknown_Condition` (deferred, not opposed) | — |
-| Correlations: `event_count` window + timeframe parsing | core window / `Parse_Timeframe` evaluate | P5 loader, `value_count`, `temporal*` |
+| Correlations: `event_count`/`value_count` windows + timeframe parsing | core windows / `Parse_Timeframe` evaluate | P5 loader, group keys, `temporal*` |
 | Correlation-rule YAML (`correlation:` section) | out of scope | P5 |
 
 ## Growing pattern subset (P3a transparency log)
