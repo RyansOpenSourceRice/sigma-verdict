@@ -27,10 +27,14 @@ package Sigma_Verdict.Boundary with SPARK_Mode => Off is
       Load_Too_Many_Values,
       Load_Too_Many_Nodes,
       Load_Too_Many_Modifiers,
-       Load_Unknown_Modifier,
+         Load_Unknown_Modifier,
        Load_Unknown_Condition,
+         Load_Unresolved_Condition,
+         Load_Duplicate_Selection,
          Load_Bad_Integer,
          Load_Bad_Value,
+         Load_Bad_Metadata,
+         Load_Missing_Field,
          Load_Unsupported_Chain,
          Load_Unsupported_Pattern,
         Load_Empty_Rule,
@@ -41,8 +45,10 @@ package Sigma_Verdict.Boundary with SPARK_Mode => Off is
         Load_Internal);
 
    --  Parse one Sigma rule document (UTF-8 YAML text) into Compiled_Rule.
-   --  Only the detection/logsource subset of SPECIFICATION.md is read;
-   --  title/id/logsource metadata are accepted and ignored.
+   --  Required title/logsource/detection are validated; id/status/
+   --  license are shape-checked; other metadata is accepted and
+   --  ignored. Condition references and modifier chains are resolved
+   --  at load (P6). Detail is the 1-based byte offset when known.
    procedure Load_Detection
      (YAML_Text : String;
       Rule      : out E.Compiled_Rule;

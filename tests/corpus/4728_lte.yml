@@ -1,0 +1,9 @@
+title: EventID less-or-equal test
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID|lte: 4728
+    CommandLine|contains: 'whoami'
+  condition: selection

@@ -207,6 +207,61 @@ begin
    R := Evaluate (Rule, Event);
    Check (R.Error = Error_None and then not R.Matched, "gt e2e no");
 
+   --  gte: equality is included.
+   Load_File ("tests/corpus/4728_gte.yml");
+   Set_Event (4728, "run whoami");
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then R.Matched, "gte e2e equal");
+   Set_Event (4727, "run whoami");
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then not R.Matched, "gte e2e below");
+
+   --  lt: strictly below matches.
+   Load_File ("tests/corpus/4728_lt.yml");
+   Set_Event (4727, "run whoami");
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then R.Matched, "lt e2e below");
+   Set_Event (4728, "run whoami");
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then not R.Matched, "lt e2e equal");
+
+   --  lte: equality is included.
+   Load_File ("tests/corpus/4728_lte.yml");
+   Set_Event (4728, "run whoami");
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then R.Matched, "lte e2e equal");
+   Set_Event (4729, "run whoami");
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then not R.Matched, "lte e2e above");
+
+   --  startswith / endswith anchor at the expected edge.
+   Load_File ("tests/corpus/4728_startswith.yml");
+   Set_Event (4728, "cmd /c whoami");
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then R.Matched, "startswith e2e");
+   Set_Event (4728, "run cmd /c whoami");
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then not R.Matched,
+          "startswith e2e no");
+   Load_File ("tests/corpus/4728_endswith.yml");
+   Set_Event (4728, "whoami /all");
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then R.Matched, "endswith e2e");
+   Set_Event (4728, "whoami /all extra");
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then not R.Matched,
+          "endswith e2e no");
+
+   --  utf16be: big-endian NUL interleave, no BOM.
+   Load_File ("tests/corpus/4728_utf16be.yml");
+   Set_Event (4728, Character'Val (0) & "A" & Character'Val (0) & "B");
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then R.Matched, "utf16be e2e");
+   Set_Event (4728, "AB");
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then not R.Matched,
+          "utf16be e2e plain");
+
    --  IPv4 CIDR: inside matches, outside and garbage do not.
    Load_File ("tests/corpus/4728_cidr4.yml");
    Set_Event (4728, "x", Ip => "10.1.2.3");
@@ -488,8 +543,23 @@ begin
    Check (R.Error = Error_None and then not R.Matched,
           "prefix one e2e outside group");
 
+   --  `all of prefix*` requires every selected name.
+   Load_File ("tests/corpus/4728_all_of_prefix.yml");
+   Set_Event (4728, "run whoami");
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then R.Matched,
+          "prefix all e2e match");
+   Set_Event (4728, "run hostname");
+   R := Evaluate (Rule, Event);
+   Check (R.Error = Error_None and then not R.Matched,
+          "prefix all e2e miss");
+
    --  Condition grammar stays fail-closed.
    Load_File ("tests/corpus/4728_paren_bad.yml", Load_Unknown_Condition);
+   Load_File ("tests/corpus/4728_near.yml", Load_Unknown_Condition);
+   Ada.Text_IO.Put_Line ("rejected: near condition");
+   Load_File ("tests/corpus/4728_neq.yml", Load_Unknown_Modifier);
+   Ada.Text_IO.Put_Line ("rejected: detection neq modifier");
    Ada.Text_IO.Put_Line ("rejected: unbalanced condition paren");
 
    --  P4b: legacy aggregation parses into N_Count, then fails closed

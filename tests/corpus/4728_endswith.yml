@@ -1,0 +1,9 @@
+title: CommandLine endswith test
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID: 4728
+    CommandLine|endswith: ' /all'
+  condition: selection

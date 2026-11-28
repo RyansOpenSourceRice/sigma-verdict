@@ -1,0 +1,12 @@
+title: Valid metadata vector
+id: 123e4567-e89b-12d3-a456-426614174000
+status: stable
+license: Apache-2.0
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID: 4728
+    CommandLine|contains: 'whoami'
+  condition: selection

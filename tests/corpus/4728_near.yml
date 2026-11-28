@@ -1,0 +1,10 @@
+title: Near condition rejection test
+logsource:
+  product: windows
+  service: security
+detection:
+  sel_a:
+    EventID: 4728
+  sel_b:
+    CommandLine|contains: 'whoami'
+  condition: sel_a near sel_b

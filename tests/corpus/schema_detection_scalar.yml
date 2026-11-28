@@ -1,0 +1,5 @@
+title: Scalar detection vector
+logsource:
+  product: windows
+  service: security
+detection: selection

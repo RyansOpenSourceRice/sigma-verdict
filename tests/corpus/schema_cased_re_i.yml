@@ -1,0 +1,9 @@
+title: Cased regex-i chain vector
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID: 4728
+    CommandLine|re|i|cased: 'whoami'
+  condition: selection

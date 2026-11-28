@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 ### Added
+- P6 validation hardening: `Load_Detection` now requires non-empty
+  `title`, a non-empty `logsource` mapping with a
+  `category`/`product`/`service` classifier (only
+  `category`/`product`/`service`/`definition` keys), and `detection`.
+  Optional `id` (canonical UUID), `status` (Sigma status enum) and
+  `license` (non-empty text) are shape-checked. Duplicate known keys,
+  duplicate selection names, scalar `logsource`/`detection`, mapping
+  conditions, root-level `condition`, unresolved exact/`name_*`
+  condition references, and illegal modifier chains are rejected at
+  load. New `Load_Error` variants: `Load_Unresolved_Condition`,
+  `Load_Duplicate_Selection`, `Load_Bad_Metadata`,
+  `Load_Missing_Field`, with byte-offset `Detail` where known. Corpus
+  adds vectors for `startswith`, `endswith`, `utf16be`, `gte`/`lt`/
+  `lte`, `windash` over integers, two-matcher chains, and the new
+  schema failures; `validation_smoke` covers duplicate keys inline
+  (duplicate YAML keys are not valid corpus fixtures for `check-yaml`).
 - P5 state-model slice: shared `Sigma_Verdict.Time` and
   `Sigma_Verdict.Threshold`, `Sigma_Verdict.Correlation`
   (caller-owned event-count window), `Sigma_Verdict.Value_Window`

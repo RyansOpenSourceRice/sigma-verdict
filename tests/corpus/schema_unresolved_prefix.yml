@@ -1,0 +1,8 @@
+title: Unresolved prefix reference vector
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID: 4728
+  condition: 1 of missing_*

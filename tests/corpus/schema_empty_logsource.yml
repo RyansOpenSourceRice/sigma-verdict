@@ -1,0 +1,6 @@
+title: Empty logsource vector
+logsource: {}
+detection:
+  selection:
+    EventID: 4728
+  condition: selection
