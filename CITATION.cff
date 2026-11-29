@@ -1,0 +1,23 @@
+# Independent software project, not a research publication.
+# No DOI, publisher, or institutional identifiers are assigned.
+cff-version: 1.2.0
+message: "If you use sigma-verdict, please cite it using the metadata from this file."
+title: "sigma-verdict"
+abstract: "An independent, deterministic Sigma 2.1 rule evaluator written in SPARK Ada. It parses, validates, and matches Sigma detection rules against logs using bounded data structures and a formally verified core."
+authors:
+  - family-names: "Glascock"
+    given-names: "Ryan"
+    alias: "RyansOpenSourceRice"
+    website: "https://github.com/RyansOpenSourceRice"
+type: software
+version: "0.1.0-dev"
+date-released: "2026-11-29"
+license: "Apache-2.0"
+repository-code: "https://github.com/RyansOpenSourceRice/sigma-verdict"
+url: "https://github.com/RyansOpenSourceRice/sigma-verdict"
+keywords:
+  - "Sigma"
+  - "detection engineering"
+  - "SPARK Ada"
+  - "security"
+  - "rule evaluation"
