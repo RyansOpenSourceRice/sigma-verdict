@@ -36,6 +36,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   `MAINTENANCE.md`, committed `alire/alire.lock`, pinned the Alire
   indexes to commit SHAs, and archived the final P7 proof log under
   `proof/history/`.
+- Clarified that P7 is a Sigma 2.1 conformance checkpoint, not a 1.0
+  production-readiness claim; production hardening is a distinct future
+  phase.
 ### Removed
 - Legacy Sigma v1 `count()` aggregation and `near` condition nodes.
   Sigma 2.1 has no pipe aggregation; both are now rejected at load

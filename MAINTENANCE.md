@@ -56,7 +56,8 @@ The last full gate on the P7 code (`c59461e`, merged to `main` in
 ## What “paused” does not mean
 
 It does not mean the contract is unmaintained or that the API is stable:
-the project is still explicitly pre-0.1.0 and not production-ready. It
-does mean the current tree, lockfile, CI gate, documentation, and proof
-evidence are being left intact so the project can be resumed without
-reconstructing its state.
+the project is still explicitly pre-0.1.0. P7 is a conformance
+checkpoint, not a 1.0 production release; production hardening is future
+work under the post-P7 section in `ROADMAP.md`. It does mean the current
+tree, lockfile, CI gate, documentation, and proof evidence are being left
+intact so the project can be resumed without reconstructing its state.
