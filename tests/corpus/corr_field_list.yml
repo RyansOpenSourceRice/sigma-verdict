@@ -1,4 +1,4 @@
-title: Multi-field value_count is not P5
+title: Multi-field value_count
 correlation:
   type: value_count
   rules:

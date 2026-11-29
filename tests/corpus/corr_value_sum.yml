@@ -1,0 +1,12 @@
+title: Sum of bytes
+id: 0e95725d-7320-415d-80f7-004da920fc15
+correlation:
+  type: value_sum
+  rules:
+    - rule_a
+  group-by:
+    - SourceIP
+  timespan: 1h
+  condition:
+    field: BytesSent
+    gt: 1000000

@@ -1,0 +1,11 @@
+title: Alias references an unknown rule
+correlation:
+  type: temporal
+  rules:
+    - rule_a
+  aliases:
+    ip:
+      missing_rule: src_ip
+  group-by:
+    - ip
+  timespan: 5m

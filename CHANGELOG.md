@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 ### Added
+- P7 Sigma 2.1 conformance: detection `neq`, canonical `utf16le`,
+  `minute`/`hour`/`day`/`week`/`month`/`year` timestamp parts, metric
+  correlations (`value_sum`, `value_avg`, `value_percentile`) with
+  `Sigma_Verdict.Metric_Window`, correlation `aliases` and multi-field
+  `condition.field`, and `Boundary.Load_Stream` for standard
+  `---`-separated multi-document streams (callback API, no
+  whole-stream rule array). `Correlation_Spec.Field_For`/`Has_Field`
+  expose alias and field lookup. New `Load_Error` variant
+  `Load_Too_Many_Documents`.
 - P6 validation hardening: `Load_Detection` now requires non-empty
   `title`, a non-empty `logsource` mapping with a
   `category`/`product`/`service` classifier (only
@@ -22,6 +31,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   `lte`, `windash` over integers, two-matcher chains, and the new
   schema failures; `validation_smoke` covers duplicate keys inline
   (duplicate YAML keys are not valid corpus fixtures for `check-yaml`).
+### Removed
+- Legacy Sigma v1 `count()` aggregation and `near` condition nodes.
+  Sigma 2.1 has no pipe aggregation; both are now rejected at load
+  instead of parsing into an always-unsupported `N_Count`.
+### Fixed
+- `utf16le` is accepted as a canonical modifier (the 2.1 appendix
+  names it directly; `wide` is an alias) rather than rejected.
+### Added
 - P5 state-model slice: shared `Sigma_Verdict.Time` and
   `Sigma_Verdict.Threshold`, `Sigma_Verdict.Correlation`
   (caller-owned event-count window), `Sigma_Verdict.Value_Window`

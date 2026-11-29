@@ -116,8 +116,8 @@ package body Sigma_Verdict.Engine with SPARK_Mode is
          return Mod_Windash;
       elsif Same_Word (Token, "wide") then
          return Mod_Wide;
-      --  Canonical pySigma 2.1.0 tokens only: "utf16le" is not one
-      --  (LE is spelled "wide"), so it falls through to Mod_Unknown.
+      elsif Same_Word (Token, "utf16le") then
+         return Mod_UTF16LE;
       elsif Same_Word (Token, "utf16be") then
          return Mod_UTF16BE;
       elsif Same_Word (Token, "utf16") then
@@ -132,6 +132,8 @@ package body Sigma_Verdict.Engine with SPARK_Mode is
          return Mod_All;
       elsif Same_Word (Token, "exists") then
          return Mod_Exists;
+      elsif Same_Word (Token, "neq") then
+         return Mod_NEQ;
       elsif Same_Word (Token, "fieldref") then
          return Mod_Fieldref;
       elsif Same_Word (Token, "expand") then
@@ -146,6 +148,18 @@ package body Sigma_Verdict.Engine with SPARK_Mode is
          return Mod_LTE;
       elsif Same_Word (Token, "cidr") then
          return Mod_CIDR;
+      elsif Same_Word (Token, "minute") then
+         return Mod_Minute;
+      elsif Same_Word (Token, "hour") then
+         return Mod_Hour;
+      elsif Same_Word (Token, "day") then
+         return Mod_Day;
+      elsif Same_Word (Token, "week") then
+         return Mod_Week;
+      elsif Same_Word (Token, "month") then
+         return Mod_Month;
+      elsif Same_Word (Token, "year") then
+         return Mod_Year;
       else
          return Mod_Unknown;
       end if;
@@ -216,6 +230,19 @@ package body Sigma_Verdict.Engine with SPARK_Mode is
       return Mod_None;
    end Comparison_Of;
 
+   function Time_Of (Set : Modifier_Set) return Modifier_Kind is
+   begin
+      for I in 1 .. Set.Count loop
+         pragma Loop_Invariant (Set.Count <= Max_Modifiers_Per_Field);
+         if Set.Items (I) in Mod_Minute | Mod_Hour | Mod_Day
+           | Mod_Week | Mod_Month | Mod_Year
+         then
+            return Set.Items (I);
+         end if;
+      end loop;
+      return Mod_None;
+   end Time_Of;
+
     function Has_Re_Modifier
       (Set : Modifier_Set) return Boolean
     is
@@ -255,6 +282,9 @@ package body Sigma_Verdict.Engine with SPARK_Mode is
        Seen_Re_S    : Boolean := False;
         Seen_Wild    : Boolean := False;
         Seen_Cased   : Boolean := False;
+        Seen_NEQ     : Boolean := False;
+        Seen_Time    : Boolean := False;
+        Seen_All     : Boolean := False;
         Seen_Fieldref : Boolean := False;
         Seen_Expand  : Boolean := False;
     begin
@@ -264,14 +294,14 @@ package body Sigma_Verdict.Engine with SPARK_Mode is
              --  At most one anchor matcher per chain; several would
              --  silently shadow each other, so the chain fails closed.
              --  One anchor composes with one pattern source (P3a).
-             if Seen_Matcher or Seen_Cmp or Seen_CIDR then
+             if Seen_Matcher or Seen_Cmp or Seen_CIDR or Seen_Time then
                 return False;
              end if;
              Seen_Matcher := True;
            elsif Set.Items (I) in Mod_GT | Mod_GTE | Mod_LT | Mod_LTE then
               if Seen_Matcher or Seen_Cmp or Seen_CIDR
                 or Seen_Re or Seen_Re_I or Seen_Re_M or Seen_Re_S
-                or Seen_Wild or Seen_Fieldref or Seen_Expand
+                or Seen_Wild or Seen_Fieldref or Seen_Expand or Seen_Time
               then
                  return False;
               end if;
@@ -279,7 +309,7 @@ package body Sigma_Verdict.Engine with SPARK_Mode is
            elsif Set.Items (I) = Mod_CIDR then
               if Seen_Matcher or Seen_Cmp or Seen_CIDR
                 or Seen_Re or Seen_Re_I or Seen_Re_M or Seen_Re_S
-                or Seen_Wild or Seen_Fieldref or Seen_Expand
+                or Seen_Wild or Seen_Fieldref or Seen_Expand or Seen_Time
               then
                  return False;
               end if;
@@ -287,6 +317,7 @@ package body Sigma_Verdict.Engine with SPARK_Mode is
            elsif Set.Items (I) = Mod_Re then
               if Seen_Re or Seen_Wild or Seen_View
                 or Seen_Cmp or Seen_CIDR or Seen_Fieldref or Seen_Expand
+                or Seen_Time
               then
                  return False;
               end if;
@@ -294,6 +325,7 @@ package body Sigma_Verdict.Engine with SPARK_Mode is
            elsif Set.Items (I) = Mod_Re_I then
               if Seen_Re_I or Seen_Wild or Seen_View
                 or Seen_Cmp or Seen_CIDR or Seen_Fieldref or Seen_Expand
+                or Seen_Time
               then
                  return False;
               end if;
@@ -301,6 +333,7 @@ package body Sigma_Verdict.Engine with SPARK_Mode is
            elsif Set.Items (I) = Mod_Re_M then
               if Seen_Re_M or Seen_Wild or Seen_View
                 or Seen_Cmp or Seen_CIDR or Seen_Fieldref or Seen_Expand
+                or Seen_Time
               then
                  return False;
               end if;
@@ -308,6 +341,7 @@ package body Sigma_Verdict.Engine with SPARK_Mode is
            elsif Set.Items (I) = Mod_Re_S then
               if Seen_Re_S or Seen_Wild or Seen_View
                 or Seen_Cmp or Seen_CIDR or Seen_Fieldref or Seen_Expand
+                or Seen_Time
               then
                  return False;
               end if;
@@ -315,7 +349,7 @@ package body Sigma_Verdict.Engine with SPARK_Mode is
            elsif Set.Items (I) = Mod_Wildcard then
               if Seen_Wild or Seen_Re or Seen_Re_I or Seen_Re_M
                 or Seen_Re_S or Seen_View or Seen_Cmp or Seen_CIDR
-                or Seen_Fieldref or Seen_Expand
+                or Seen_Fieldref or Seen_Expand or Seen_Time
               then
                  return False;
               end if;
@@ -330,7 +364,7 @@ package body Sigma_Verdict.Engine with SPARK_Mode is
               --  match time, so nothing can be derived from it at load).
               if Seen_View or Seen_Cmp or Seen_CIDR
                 or Seen_Re or Seen_Re_I or Seen_Re_M or Seen_Re_S
-                or Seen_Wild or Seen_Fieldref or Seen_Expand
+                or Seen_Wild or Seen_Fieldref or Seen_Expand or Seen_Time
               then
                  return False;
               end if;
@@ -344,7 +378,7 @@ package body Sigma_Verdict.Engine with SPARK_Mode is
               --  flags compose (checked nowhere here on purpose).
               if Seen_Fieldref or Seen_Expand or Seen_Cmp or Seen_CIDR
                 or Seen_Re or Seen_Re_I or Seen_Re_M or Seen_Re_S
-                or Seen_Wild or Seen_View
+                or Seen_Wild or Seen_View or Seen_Time
               then
                  return False;
               end if;
@@ -355,11 +389,34 @@ package body Sigma_Verdict.Engine with SPARK_Mode is
               --  text at load time fails closed.
               if Seen_Fieldref or Seen_Expand or Seen_Cmp or Seen_CIDR
                 or Seen_Re or Seen_Re_I or Seen_Re_M or Seen_Re_S
-                or Seen_Wild or Seen_View
+                or Seen_Wild or Seen_View or Seen_Time
               then
                  return False;
               end if;
               Seen_Expand := True;
+          elsif Set.Items (I) = Mod_NEQ then
+             --  `neq` negates the detection item's final match. One
+             --  per chain; it composes with equality, lists, fieldref,
+             --  views, comparisons and timestamp parts.
+             if Seen_NEQ then
+                return False;
+             end if;
+             Seen_NEQ := True;
+          elsif Set.Items (I) in Mod_Minute | Mod_Hour | Mod_Day
+            | Mod_Week | Mod_Month | Mod_Year
+          then
+             --  Timestamp parts extract one calendar number from the
+             --  event text. They are a numeric operator: no matcher,
+             --  pattern, view, reference, CIDR or comparison can ride
+             --  along, and at most one part may be named.
+             if Seen_Time or Seen_Matcher or Seen_Cmp or Seen_CIDR
+               or Seen_Re or Seen_Re_I or Seen_Re_M or Seen_Re_S
+               or Seen_Wild or Seen_View or Seen_Fieldref or Seen_Expand
+               or Seen_All
+             then
+                return False;
+             end if;
+             Seen_Time := True;
           elsif Set.Items (I) = Mod_Cased then
              Seen_Cased := True;
              if Seen_Cmp or Seen_CIDR then
@@ -371,6 +428,11 @@ package body Sigma_Verdict.Engine with SPARK_Mode is
              end if;
           elsif Set.Items (I) not in Mod_All | Mod_Exists then
              return False;
+          elsif Set.Items (I) = Mod_All then
+             if Seen_Time then
+                return False;
+             end if;
+             Seen_All := True;
           elsif (Seen_Cmp or Seen_CIDR)
             and then Set.Items (I) /= Mod_All
           then
@@ -1472,7 +1534,183 @@ package body Sigma_Verdict.Engine with SPARK_Mode is
        R := (Matched => False, Error => Error_None);
     end Match_Expanded;
 
-    function Match_Field
+   ------------------------
+   --  Timestamp parts --
+   ------------------------
+
+   function Digit_Value (C : Character) return Integer is
+     (Character'Pos (C) - Character'Pos ('0'));
+
+   function Is_Digit (C : Character) return Boolean is
+     (C in '0' .. '9');
+
+   function Two_Digits (S : String; Offset : Natural) return Integer is
+     (10 * Digit_Value (S (S'First + Offset))
+      + Digit_Value (S (S'First + Offset + 1)))
+     with Pre => Offset < S'Length and then S'Length - Offset >= 2;
+
+   function Four_Digits (S : String; Offset : Natural) return Integer is
+     (1000 * Digit_Value (S (S'First + Offset))
+      + 100 * Digit_Value (S (S'First + Offset + 1))
+      + 10 * Digit_Value (S (S'First + Offset + 2))
+      + Digit_Value (S (S'First + Offset + 3)))
+     with Pre => Offset < S'Length and then S'Length - Offset >= 4;
+
+   function Is_Leap (Year : Integer) return Boolean is
+     ((Year mod 4 = 0 and then Year mod 100 /= 0)
+      or else Year mod 400 = 0);
+
+   function Days_In_Month (Year, Month : Integer) return Integer is
+     (case Month is
+        when 1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        when 4 | 6 | 9 | 11 => 30,
+        when 2 => (if Is_Leap (Year) then 29 else 28),
+        when others => 0)
+     with Pre => Month in 1 .. 12;
+
+   function Day_Of_Year (Year, Month, Day : Integer) return Integer
+     with Pre  => Month in 1 .. 12
+                  and then Day in 1 .. Days_In_Month (Year, Month),
+          Post => Day_Of_Year'Result in 1 .. 366
+   is
+      Base : constant array (1 .. 12) of Integer :=
+        [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+      Result : Integer := Base (Month) + Day;
+   begin
+      if Month > 2 and then Is_Leap (Year) then
+         Result := Result + 1;
+      end if;
+      return Result;
+   end Day_Of_Year;
+
+   function Weekday (Year, Month, Day : Integer) return Integer
+     with Pre  => Year in 1 .. 9999 and then Month in 1 .. 12
+                  and then Day in 1 .. 31,
+          Post => Weekday'Result in 1 .. 7
+   is
+      --  Sakamoto: 0 = Sunday, 1 = Monday, ... 6 = Saturday.
+      Offsets : constant array (1 .. 12) of Integer :=
+        [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4];
+      Y : Integer := Year;
+      R : Integer;
+   begin
+      if Month < 3 then
+         Y := Y - 1;
+      end if;
+      R := (Y + Y / 4 - Y / 100 + Y / 400
+            + Offsets (Month) + Day) mod 7;
+      return (if R = 0 then 7 else R);
+   end Weekday;
+
+   function Weeks_In_Year (Year : Integer) return Integer
+     with Pre  => Year in 1 .. 9999,
+          Post => Weeks_In_Year'Result in 1 .. 53
+   is
+      Doy : constant Integer :=
+        (if Is_Leap (Year) then 366 else 365);
+      Dow : constant Integer := Weekday (Year, 12, 31);
+   begin
+      return (Doy - Dow + 10) / 7;
+   end Weeks_In_Year;
+
+   type Timestamp_Result is record
+      Ok    : Boolean := False;
+      Value : Integer := 0;
+   end record;
+
+   function Timestamp_Value
+     (S : String; Op : Modifier_Kind) return Timestamp_Result
+   is
+      Yr  : Integer;
+      Mon : Integer;
+      Day : Integer;
+      Doy : Integer;
+      Dow : Integer;
+      Week : Integer;
+      R : Timestamp_Result;
+   begin
+      if S'Length < 10 then
+         return R;
+      end if;
+      for I in 0 .. 3 loop
+         if not Is_Digit (S (S'First + I)) then
+            return R;
+         end if;
+      end loop;
+      if S (S'First + 4) /= '-'
+        or else S (S'First + 7) /= '-'
+        or else not Is_Digit (S (S'First + 5))
+        or else not Is_Digit (S (S'First + 6))
+        or else not Is_Digit (S (S'First + 8))
+        or else not Is_Digit (S (S'First + 9))
+      then
+         return R;
+      end if;
+      pragma Assert (S'Length >= 10);
+      Yr := Four_Digits (S, 0);
+      Mon := Two_Digits (S, 5);
+      Day := Two_Digits (S, 8);
+      if Yr < 1 or else Mon not in 1 .. 12
+        or else Day not in 1 .. Days_In_Month (Yr, Mon)
+      then
+         return R;
+      end if;
+
+      if Op in Mod_Hour | Mod_Minute then
+         if S'Length < 16 then
+            return R;
+         end if;
+         if S (S'First + 10) not in 'T' | ' '
+           or else S (S'First + 13) /= ':'
+           or else not Is_Digit (S (S'First + 11))
+           or else not Is_Digit (S (S'First + 12))
+           or else not Is_Digit (S (S'First + 14))
+           or else not Is_Digit (S (S'First + 15))
+         then
+            return R;
+         end if;
+         declare
+            Hour   : constant Integer := Two_Digits (S, 11);
+            Minute : constant Integer := Two_Digits (S, 14);
+         begin
+            if Hour not in 0 .. 23 or else Minute not in 0 .. 59 then
+               return R;
+            end if;
+            R.Ok := True;
+            if Op = Mod_Hour then
+               R.Value := Hour;
+            else
+               R.Value := Minute;
+            end if;
+            return R;
+         end;
+      end if;
+
+      case Op is
+         when Mod_Day =>
+            R.Value := Day;
+         when Mod_Month =>
+            R.Value := Mon;
+         when Mod_Year =>
+            R.Value := Yr;
+         when Mod_Week =>
+            Doy := Day_Of_Year (Yr, Mon, Day);
+            Dow := Weekday (Yr, Mon, Day);
+            Week := (Doy - Dow + 10) / 7;
+            if Week < 1 then
+               Week := (if Yr > 1 then Weeks_In_Year (Yr - 1) else 1);
+            elsif Week > Weeks_In_Year (Yr) then
+               Week := 1;
+            end if;
+            R.Value := Week;
+         when others =>
+            return R;
+      end case;
+      R.Ok := True;
+      return R;
+   end Timestamp_Value;
+
+    function Match_Field_Positive
       (C : Field_Constraint; Event : Event_Record;
        Placeholders : Placeholder_Map) return Eval_Result
     is
@@ -1524,9 +1762,34 @@ package body Sigma_Verdict.Engine with SPARK_Mode is
       declare
          EV : constant Event_Value := Event.Fields (Slot).Value;
          Op : constant Modifier_Kind := Comparison_Of (C.Modifiers);
+         Time_Op : constant Modifier_Kind := Time_Of (C.Modifiers);
+         Has_Time_Op : constant Boolean := Time_Op /= Mod_None;
       begin
          case C.Expected.Kind is
             when E_Int =>
+               if Has_Time_Op then
+                  if EV.Kind /= V_Text then
+                     return (Matched => False, Error => Error_None);
+                  end if;
+                  declare
+                     T : constant Timestamp_Result :=
+                       Timestamp_Value
+                         (EV.Text_Value.Data (1 .. EV.Text_Value.Length),
+                          Time_Op);
+                  begin
+                     if not T.Ok then
+                        --  Malformed event timestamps are a clean
+                        --  non-match, like malformed IPs.
+                        return (Matched => False, Error => Error_None);
+                     end if;
+                     if Compare_Ints
+                       (Op, T.Value, C.Expected.Int_Value)
+                     then
+                        return (Matched => True, Error => Error_None);
+                     end if;
+                     return (Matched => False, Error => Error_None);
+                  end;
+               end if;
                if EV.Kind /= V_Int then
                   return (Matched => False, Error => Error_None);
                end if;
@@ -1821,6 +2084,22 @@ package body Sigma_Verdict.Engine with SPARK_Mode is
                end;
          end case;
       end;
+   end Match_Field_Positive;
+
+   function Match_Field
+     (C : Field_Constraint; Event : Event_Record;
+      Placeholders : Placeholder_Map) return Eval_Result
+   is
+      R : constant Eval_Result :=
+        Match_Field_Positive (C, Event, Placeholders);
+   begin
+      if Has_Modifier (C.Modifiers, Mod_NEQ) then
+         if R.Error /= Error_None then
+            return R;
+         end if;
+         return (Matched => not R.Matched, Error => Error_None);
+      end if;
+      return R;
    end Match_Field;
 
     function Match_Selection
@@ -1981,9 +2260,6 @@ package body Sigma_Verdict.Engine with SPARK_Mode is
                   --  Vacuous truth over an empty prefix set, per Sigma.
                   return (Matched => True, Error => Error_None);
                end;
-            when N_Near | N_Count =>
-               return (Matched => False,
-                       Error   => Error_Unsupported_Condition);
          end case;
       end;
    end Eval_Node;

@@ -13,6 +13,7 @@
 
 with Sigma_Verdict.Correlation_Spec;
 with Sigma_Verdict.Defaults;
+with Sigma_Verdict.Limits;
 
 package Sigma_Verdict.Boundary with SPARK_Mode => Off is
 
@@ -42,6 +43,7 @@ package Sigma_Verdict.Boundary with SPARK_Mode => Off is
         Load_Bad_Correlation,
         Load_Empty_Correlation,
         Load_Too_Many_Rules,
+        Load_Too_Many_Documents,
         Load_Internal);
 
    --  Parse one Sigma rule document (UTF-8 YAML text) into Compiled_Rule.
@@ -64,15 +66,35 @@ package Sigma_Verdict.Boundary with SPARK_Mode => Off is
      (Text : String; Ticks : out Natural; Ok : out Boolean);
 
    --  Parse a Sigma correlation document (`correlation:` section)
-   --  into a P5 specification. Rule references are kept as text;
+   --  into a P7 specification. Rule references are kept as text;
    --  callers resolve them with Correlation_Spec.Resolve against
-   --  their own name/id catalog. Multi-document streams, `aliases`,
-   --  `value_sum`/`value_avg`/`value_percentile` and multi-field
-   --  value_count are refused explicitly.
+   --  their own name/id catalog. `aliases`, metric correlation types
+   --  and multi-field value_count are carried in the spec.
    procedure Load_Correlation
      (YAML_Text : String;
       Spec      : out Correlation_Spec.Spec;
       Error     : out Load_Error;
       Detail    : out Natural);
+
+   Max_Documents : constant := Limits.Default_Correlation_Documents;
+
+   type Detection_Handler is access procedure (Rule : E.Compiled_Rule);
+   type Correlation_Handler is
+     access procedure (Spec : Correlation_Spec.Spec);
+
+   --  Load a YAML stream of one or more `---`-separated documents.
+   --  Documents with a `correlation:` section go to On_Correlation;
+   --  the rest must be complete detection rules and go to
+   --  On_Detection. Count is the number of documents delivered.
+   --  Handlers may be null to count/validate only. On the first
+   --  failure, Error/Detail describe it and later documents are not
+   --  delivered; Detail is an absolute byte offset in YAML_Text.
+   procedure Load_Stream
+     (YAML_Text     : String;
+      On_Detection  : Detection_Handler := null;
+      On_Correlation : Correlation_Handler := null;
+      Count         : out Natural;
+      Error         : out Load_Error;
+      Detail        : out Natural);
 
 end Sigma_Verdict.Boundary;

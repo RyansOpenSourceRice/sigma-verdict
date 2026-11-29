@@ -43,13 +43,14 @@ YAML text --[boundary, SPARK off]--> Compiled_Rule --[core, SPARK Silver]--> Eva
 - Full `Modifier_Kind` enumeration designed in from day one
   (`https://sigmahq.io/docs/basics/modifiers.html`, pySigma 2.1.0
   taxonomy); Phase 1 evaluates bare/`contains`/`startswith`/`endswith`,
-  the structural flags (`cased`, `all`, `exists`) and the value views
-  (`windash`, `wide`/`utf16`/`utf16be`, `base64`, `base64offset`).
-  Chains with several matchers fail closed (no silent shadowing);
-  `exists` loads only standalone with a boolean value (`Load_Bad_Value`
-  otherwise). Everything else (`near`, `aggregation`, and ref/exp
-  mixes with patterns, views, comparisons, or cidr) answers
-  `Error_Unsupported_*` — fail-closed, never silently ignored.
+  the structural flags (`cased`, `all`, `exists`, `neq`) and the value
+  views (`windash`, `wide`/`utf16le`/`utf16be`/`utf16`, `base64`,
+  `base64offset`), plus `minute`/`hour`/`day`/`week`/`month`/`year`
+  timestamp parts. Chains with several matchers fail closed (no silent
+  shadowing); `exists` loads only standalone with a boolean value
+  (`Load_Bad_Value` otherwise). `neq` negates the final item match,
+  including the `fieldref` composition. Legacy `near`/`count()`
+  aggregation is outside the 2.x grammar and rejected at load.
 - Value views are derived in the boundary (auditable, SPARK off);
   the core matches over the derived bytes with the existing linear
   matchers, so the proven TCB stays small. `windash` is the exception:
@@ -61,8 +62,8 @@ YAML text --[boundary, SPARK off]--> Compiled_Rule --[core, SPARK Silver]--> Eva
   BOM (`FF FE`); `base64offset` is exactly pySigma's 3-phase
   construction and its alternatives stay OR-linked even under `all`.
   `base64offset` requires a single value — lists with it are refused
-  at load (`Load_Unsupported_Chain`), as are `utf16le` (not a
-  canonical pySigma token) and views over integers.
+  at load (`Load_Unsupported_Chain`). `utf16le` is canonical and
+  `wide` is its alias; views over integers remain refused.
 - `Compiled_Rule` static size is dominated by the view tables
   (~1KB per value slot) and the pattern programs (~2KB per value
   slot); `Empty_Rule` copies are avoided on hot paths
@@ -73,25 +74,26 @@ YAML text --[boundary, SPARK off]--> Compiled_Rule --[core, SPARK Silver]--> Eva
   capacities must keep `Max_View_Length >= 2 * Max_Value_Length + 2`
   or wide derivations fail with `Load_Too_Long`.
 - Condition tree (`Compiled_Rule.Nodes`) answers `1 of`/`all of`,
-  parentheses and `them`; legacy `count()` parses into `N_Count`
-  (base, group fields, comparator, threshold) but evaluates
-  fail-closed until the P5 state model; `near` stays an explicit
-  error.
+  parentheses and `them`. Legacy `count()` and `near` nodes are gone
+  (Sigma 2.1 has no pipe aggregation); the loader rejects them.
 - Correlation windows (P5) live in separate generics:
   `Sigma_Verdict.Correlation` keeps monotonic ticks and counts events;
   `Sigma_Verdict.Value_Window` keeps `(tick, value)` pairs and counts
   distinct values; `Sigma_Verdict.Temporal_Window` keeps
   `(tick, rule)` pairs and answers `temporal` (`All_Seen`) and
   `temporal_ordered` (`Ordered`, walking the ring in chronological
-  order); `Sigma_Verdict.Group_Keys` maps bounded group keys to
-  caller-owned slots. They share `Sigma_Verdict.Time` and
-  `Sigma_Verdict.Threshold`. The boundary maps Sigma timeframes
-  (`s`/`m`/`h`/`d`/`w`) to seconds and `Load_Correlation` parses the
-  four 2.x correlation types into `Correlation_Spec.Spec`;
-  `Correlation_Spec.Resolve` maps the rule references to a
-  caller-owned name/id catalog. `aliases`, multi-field `value_count`
-  and `value_sum`/`value_avg`/`value_percentile` are refused rather
-  than approximated.
+  order); `Sigma_Verdict.Metric_Window` keeps numeric observations and
+  answers sum/average/nearest-rank percentile; `Sigma_Verdict.Group_Keys`
+  maps bounded group keys to caller-owned slots. They share
+  `Sigma_Verdict.Time` and `Sigma_Verdict.Threshold`. The boundary
+  maps Sigma timeframes (`s`/`m`/`h`/`d`/`w`) to seconds and
+  `Load_Correlation` parses all seven 2.1 correlation types into
+  `Correlation_Spec.Spec`, including multi-field `condition.field` and
+  optional `aliases`; `Resolve` maps rule references to a caller-owned
+  name/id catalog and `Field_For` resolves aliases per rule position.
+  `Load_Stream` splits standard `---` documents and invokes
+  detection/correlation handlers, so callers can process a stream
+  without materializing an array of whole rules.
 - P6 schema validation stays in the boundary: the loader requires
   non-empty `title`, a logsource mapping with a classifier, and
   `detection`; validates UUID `id`, Sigma `status` values and
@@ -163,8 +165,7 @@ runs flow then Silver with a timestamped log, a memory-sample log,
 `proof/README.md` for the OOM postmortem and recovery steps.
 
 ## Non-goals
-`near`, legacy aggregation evaluation (parsed but deferred to the P5
-state model), correlation `aliases`/multi-field `value_count`/
-`value_sum`/`value_avg`/`value_percentile`, multi-document streams,
-non-UTF-8 input handling beyond adayaml, graduating `Sigma_Verdict.IP`
-to a standalone Alire crate (explicit future, shaped for by the seam).
+SIEM query translation, legacy Sigma v1 `near`/aggregation semantics,
+`value_median` (not in the 2.1 specification/schema), non-UTF-8 input
+handling beyond adayaml, graduating `Sigma_Verdict.IP` to a standalone
+Alire crate (explicit future, shaped for by the seam).

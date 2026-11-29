@@ -1636,6 +1636,7 @@ package IP renames Sigma_Verdict.IP;
       Wants_Pattern : Boolean;
       VT    : E.Modifier_Kind;
       CT    : E.Modifier_Kind;
+      Time_Op : E.Modifier_Kind;
       Has_CIDR : Boolean;
       Has_Ref  : Boolean;
       Has_Exp  : Boolean;
@@ -1758,6 +1759,29 @@ package IP renames Sigma_Verdict.IP;
             Append_Field (L, Sel, F, Loc);
             return;
          end;
+      end if;
+      Time_Op := E.Time_Of (Mods);
+      if Time_Op /= E.Mod_None then
+         --  Timestamp parts extract one numeric calendar component
+         --  from the event text; the rule value is a bare integer.
+         if not Is_Plain or else CT /= E.Mod_None
+           or else VT /= E.Mod_None or else Has_CIDR
+           or else Has_Ref or else Has_Exp or else Wants_Pattern
+         then
+            Fail (L, Load_Bad_Integer, Loc);
+            return;
+         end if;
+         begin
+            F := (Field => Field, Modifiers => Mods,
+                  Expected => (Kind => E.E_Int,
+                               Int_Value => Integer'Value (Text)),
+                  Views => (others => <>));
+            Append_Field (L, Sel, F, Loc);
+         exception
+            when Constraint_Error =>
+               Fail (L, Load_Bad_Integer, Loc);
+         end;
+         return;
       end if;
       if CT /= E.Mod_None then
          --  Comparisons need a bare integer. Quoted text stays text
@@ -1963,6 +1987,7 @@ package IP renames Sigma_Verdict.IP;
       FC    : E.Field_Constraint;
       VT    : E.Modifier_Kind;
       CT    : E.Modifier_Kind;
+      Time_Op : E.Modifier_Kind;
       Has_CIDR : Boolean;
       Has_Ref  : Boolean;
       Has_Exp  : Boolean;
@@ -1989,6 +2014,12 @@ package IP renames Sigma_Verdict.IP;
       Has_CIDR := E.Has_Modifier (Mods, E.Mod_CIDR);
       Has_Ref := E.Has_Modifier (Mods, E.Mod_Fieldref);
       Has_Exp := E.Has_Modifier (Mods, E.Mod_Expand);
+      Time_Op := E.Time_Of (Mods);
+      if Time_Op /= E.Mod_None then
+         --  Timestamp parts compare one scalar component, never a list.
+         Fail (L, Load_Bad_Value, Loc);
+         return;
+      end if;
       if CT /= E.Mod_None and then Has_CIDR then
          Fail (L, Load_Unsupported_Chain, Loc);
          return;
@@ -2276,13 +2307,8 @@ package IP renames Sigma_Verdict.IP;
    --             | ("1" | "all") "of" (PREFIX* | "them" | "*")
    --  PREFIX* selects by name prefix; "them"/"*" select every
    --  selection (represented as an empty prefix, which Has_Prefix
-   --  treats as a match-all).
-   --
-   --  Legacy aggregation (Sigma v1, obsolete in 2.x):
-   --    condition := or "|" "count" "(" ")" ["by" FIELD {"," FIELD}]
-   --                 (">" | ">=" | "<" | "<=" | "=" | "==") NUMBER
-   --  It is parsed into N_Count and evaluates fail-closed until the
-   --  P5 state model exists.
+   --  treats as a match-all). Legacy Sigma v1 `| count()` / `near`
+   --  aggregation is not in the 2.x grammar and is rejected.
    procedure Parse_Condition (L : in out Loader) is
       Tokens : Token_Array := [others => [others => ' ']];
       Lens   : Token_Lens := [others => 0];
@@ -2302,8 +2328,6 @@ package IP renames Sigma_Verdict.IP;
       procedure Parse_And (R : out Natural; Ok : out Boolean);
       procedure Parse_Unary (R : out Natural; Ok : out Boolean);
       procedure Parse_Primary (R : out Natural; Ok : out Boolean);
-      procedure Parse_Aggregation
-        (Base : Natural; R : out Natural; Ok : out Boolean);
 
       procedure Parse_Primary (R : out Natural; Ok : out Boolean) is
          Idx : Natural;
@@ -2402,7 +2426,7 @@ package IP renames Sigma_Verdict.IP;
                end;
             end;
          elsif Tok (Pos) = "near" or else Tok (Pos) = "count" then
-            --  Reserved Phase 2 surface; rejected explicitly.
+            --  Sigma v1 legacy aggregation, removed in 2.x.
             Fail (L, Load_Unknown_Condition, 0);
             return;
          else
@@ -2422,134 +2446,6 @@ package IP renames Sigma_Verdict.IP;
             end;
          end if;
       end Parse_Primary;
-
-      procedure Parse_Aggregation
-        (Base : Natural; R : out Natural; Ok : out Boolean)
-      is
-         Idx         : Natural;
-         Cmp         : E.Agg_Compare := E.Agg_GT;
-         Threshold   : Natural := 0;
-         Group_Count : E.Group_Field_Count := 0;
-         Groups      : E.Group_Field_Array := [others => <>];
-      begin
-         R := 0;
-         Ok := False;
-         if Pos > Count or else Tok (Pos) /= "count" then
-            Fail (L, Load_Unknown_Condition, 0);
-            return;
-         end if;
-         Pos := Pos + 1;
-         if Pos > Count or else Tok (Pos) /= "(" then
-            Fail (L, Load_Unknown_Condition, 0);
-            return;
-         end if;
-         Pos := Pos + 1;
-         if Pos > Count or else Tok (Pos) /= ")" then
-            --  count(field) is the distinct-count form; P4b keeps
-            --  only the bare event count.
-            Fail (L, Load_Unknown_Condition, 0);
-            return;
-         end if;
-         Pos := Pos + 1;
-
-         if Pos <= Count and then Tok (Pos) = "by" then
-            Pos := Pos + 1;
-            loop
-               if Pos > Count then
-                  Fail (L, Load_Unknown_Condition, 0);
-                  return;
-               end if;
-               declare
-                  FR : constant E.Field_Result :=
-                    E.To_Field_Name (Tok (Pos));
-               begin
-                  if not FR.Ok then
-                     Fail (L, Load_Too_Long, 0);
-                     return;
-                  end if;
-                  if Group_Count = E.Max_Group_Fields then
-                     Fail (L, Load_Too_Many_Fields, 0);
-                     return;
-                  end if;
-                  Group_Count := Group_Count + 1;
-                  Groups (Group_Count) := FR.Value;
-               end;
-               Pos := Pos + 1;
-               exit when Pos > Count or else Tok (Pos) /= ",";
-               Pos := Pos + 1;
-            end loop;
-         end if;
-
-         if Pos > Count then
-            Fail (L, Load_Unknown_Condition, 0);
-            return;
-         end if;
-         declare
-            C : constant String := Tok (Pos);
-         begin
-            if C = ">" then
-               Cmp := E.Agg_GT;
-            elsif C = ">=" then
-               Cmp := E.Agg_GTE;
-            elsif C = "<" then
-               Cmp := E.Agg_LT;
-            elsif C = "<=" then
-               Cmp := E.Agg_LTE;
-            elsif C = "=" or else C = "==" then
-               Cmp := E.Agg_EQ;
-            else
-               Fail (L, Load_Unknown_Condition, 0);
-               return;
-            end if;
-         end;
-         Pos := Pos + 1;
-
-         if Pos > Count then
-            Fail (L, Load_Unknown_Condition, 0);
-            return;
-         end if;
-         declare
-            T   : constant String := Tok (Pos);
-            Acc : Natural := 0;
-            D   : Natural;
-         begin
-            if T'Length = 0 then
-               Fail (L, Load_Bad_Integer, 0);
-               return;
-            end if;
-            for I in T'Range loop
-               if T (I) not in '0' .. '9' then
-                  Fail (L, Load_Bad_Integer, 0);
-                  return;
-               end if;
-               D := Character'Pos (T (I)) - Character'Pos ('0');
-               if Acc > (Natural'Last - D) / 10 then
-                  Fail (L, Load_Bad_Integer, 0);
-                  return;
-               end if;
-               Acc := Acc * 10 + D;
-            end loop;
-            Threshold := Acc;
-         end;
-         Pos := Pos + 1;
-
-         if Pos <= Count then
-            Fail (L, Load_Unknown_Condition, 0);
-            return;
-         end if;
-         Idx := New_Node
-           (L, (Kind        => E.N_Count,
-                Base        => Base,
-                Compare     => Cmp,
-                Threshold   => Threshold,
-                Group_Count => Group_Count,
-                Groups      => Groups));
-         if L.Error /= Load_Ok then
-            return;
-         end if;
-         R := Idx;
-         Ok := True;
-      end Parse_Aggregation;
 
       procedure Parse_Unary (R : out Natural; Ok : out Boolean) is
          Inner : Natural;
@@ -2703,20 +2599,8 @@ package IP renames Sigma_Verdict.IP;
          return;
       end if;
       if Pos <= Count then
-         if Tok (Pos) /= "|" then
-            Fail (L, Load_Unknown_Condition, 0);
-            return;
-         end if;
-         Pos := Pos + 1;
-         declare
-            Agg : Natural;
-         begin
-            Parse_Aggregation (Root, Agg, Ok);
-            if not Ok then
-               return;
-            end if;
-            Root := Agg;
-         end;
+         Fail (L, Load_Unknown_Condition, 0);
+         return;
       end if;
       L.Rule.Root := Root;
    end Parse_Condition;
@@ -3127,7 +3011,8 @@ package IP renames Sigma_Verdict.IP;
    Max_Correlation_Depth : constant := 8;
 
    type CFrame_Kind is
-     (CF_Root, CF_Correlation, CF_Condition, CF_Rules, CF_Groups, CF_Skip);
+     (CF_Root, CF_Correlation, CF_Condition, CF_Rules, CF_Groups,
+      CF_Fields, CF_Aliases, CF_Alias, CF_Skip);
 
    type CFrame is record
       Kind         : CFrame_Kind := CF_Root;
@@ -3135,6 +3020,7 @@ package IP renames Sigma_Verdict.IP;
       Key_Len      : Natural := 0;
       Key          : Key_Buffer := [others => ' '];
       Skip_Nesting : Natural := 0;
+      Alias_Index  : Natural := 0;
    end record;
 
    type CFrame_Array is array (1 .. Max_Correlation_Depth) of CFrame;
@@ -3153,6 +3039,8 @@ package IP renames Sigma_Verdict.IP;
       Seen_Condition   : Boolean := False;
       Seen_Field       : Boolean := False;
       Seen_Cmp         : Boolean := False;
+      Seen_Percentile  : Boolean := False;
+      Seen_Aliases     : Boolean := False;
    end record;
 
    procedure CFail
@@ -3260,6 +3148,118 @@ package IP renames Sigma_Verdict.IP;
       L.Spec.Groups (L.Spec.Groups_Count) := R.Value;
    end Add_Group;
 
+   procedure Add_Field (L : in out CLoader; Text : String; Loc : Natural) is
+      R : constant Correlation_Spec.Text_Result :=
+        Correlation_Spec.To_Text (Text);
+   begin
+      if not R.Ok then
+         CFail (L, Load_Too_Long, Loc);
+         return;
+      end if;
+      if L.Spec.Field_Count = Correlation_Spec.Max_Groups then
+         CFail (L, Load_Too_Many_Fields, Loc);
+         return;
+      end if;
+      L.Spec.Field_Count := L.Spec.Field_Count + 1;
+      L.Spec.Fields (L.Spec.Field_Count) := R.Value;
+      if L.Spec.Field_Count = 1 then
+         L.Spec.Field := R.Value;
+      end if;
+      L.Seen_Field := True;
+   end Add_Field;
+
+   function Find_Alias
+     (L : CLoader; Name : Correlation_Spec.Text) return Natural
+   is
+   begin
+      for I in 1 .. L.Spec.Aliases_Count loop
+         if Correlation_Spec.Same (L.Spec.Aliases (I).Name, Name) then
+            return I;
+         end if;
+      end loop;
+      return 0;
+   end Find_Alias;
+
+   procedure Add_Alias
+     (L : in out CLoader; Name : String; Loc : Natural) is
+      R : constant Correlation_Spec.Text_Result :=
+        Correlation_Spec.To_Text (Name);
+   begin
+      if not R.Ok then
+         CFail (L, Load_Too_Long, Loc);
+         return;
+      end if;
+      if L.Spec.Aliases_Count = Correlation_Spec.Max_Aliases then
+         CFail (L, Load_Too_Many_Fields, Loc);
+         return;
+      end if;
+      if Find_Alias (L, R.Value) /= 0 then
+         CFail (L, Load_Bad_Correlation, Loc);
+         return;
+      end if;
+      L.Spec.Aliases_Count := L.Spec.Aliases_Count + 1;
+      L.Spec.Aliases (L.Spec.Aliases_Count).Name := R.Value;
+   end Add_Alias;
+
+   procedure Add_Alias_Mapping
+     (L : in out CLoader; Alias_Index : Natural;
+      Rule : String; Field : String; Loc : Natural)
+   is
+      A  : Correlation_Spec.Alias_Entry renames
+        L.Spec.Aliases (Alias_Index);
+      RR : constant Correlation_Spec.Text_Result :=
+        Correlation_Spec.To_Text (Rule);
+      FR : constant Correlation_Spec.Text_Result :=
+        Correlation_Spec.To_Text (Field);
+   begin
+      if not RR.Ok or else not FR.Ok then
+         CFail (L, Load_Too_Long, Loc);
+         return;
+      end if;
+      if A.Mapping_Count = Correlation_Spec.Max_Rule_Refs then
+         CFail (L, Load_Too_Many_Rules, Loc);
+         return;
+      end if;
+      A.Mapping_Count := A.Mapping_Count + 1;
+      A.Sources (A.Mapping_Count) := RR.Value;
+      A.Fields (A.Mapping_Count) := FR.Value;
+   end Add_Alias_Mapping;
+
+   procedure Finalize_Aliases (L : in out CLoader) is
+   begin
+      for A in 1 .. L.Spec.Aliases_Count loop
+         declare
+            E : Correlation_Spec.Alias_Entry renames
+              L.Spec.Aliases (A);
+            Mapped : Correlation_Spec.Rule_Presence := [others => False];
+            Fields : Correlation_Spec.Alias_Field_Array := [others => <>];
+         begin
+            for M in 1 .. E.Mapping_Count loop
+               declare
+                  Pos : Natural := 0;
+               begin
+                  for R in 1 .. L.Spec.Rule_Count loop
+                     if Correlation_Spec.Same
+                       (L.Spec.Rules (R), E.Sources (M))
+                     then
+                        Pos := R;
+                        exit;
+                     end if;
+                  end loop;
+                  if Pos = 0 or else Mapped (Pos) then
+                     CFail (L, Load_Bad_Correlation, 0);
+                     return;
+                  end if;
+                  Mapped (Pos) := True;
+                  Fields (Pos) := E.Fields (M);
+               end;
+            end loop;
+            E.Has := Mapped;
+            E.Fields := Fields;
+         end;
+      end loop;
+   end Finalize_Aliases;
+
    procedure Set_Kind (L : in out CLoader; Text : String; Loc : Natural) is
    begin
       if Text = "event_count" then
@@ -3270,6 +3270,12 @@ package IP renames Sigma_Verdict.IP;
          L.Spec.Typ := Correlation_Spec.Temporal;
       elsif Text = "temporal_ordered" then
          L.Spec.Typ := Correlation_Spec.Temporal_Ordered;
+      elsif Text = "value_sum" then
+         L.Spec.Typ := Correlation_Spec.Value_Sum;
+      elsif Text = "value_avg" then
+         L.Spec.Typ := Correlation_Spec.Value_Avg;
+      elsif Text = "value_percentile" then
+         L.Spec.Typ := Correlation_Spec.Value_Percentile;
       else
          CFail (L, Load_Unsupported_Correlation, Loc);
       end if;
@@ -3325,7 +3331,7 @@ package IP renames Sigma_Verdict.IP;
             L.Seen_Timespan := True;
          end;
       elsif Key = "rules" or else Key = "group-by"
-        or else Key = "condition"
+        or else Key = "condition" or else Key = "aliases"
       then
          CFail (L, Load_Bad_Correlation, Loc);
       else
@@ -3342,16 +3348,23 @@ package IP renames Sigma_Verdict.IP;
             CFail (L, Load_Bad_Correlation, Loc);
             return;
          end if;
+         Add_Field (L, Text, Loc);
+      elsif Key = "percentile" then
+         if L.Seen_Percentile then
+            CFail (L, Load_Bad_Correlation, Loc);
+            return;
+         end if;
          declare
-            R : constant Correlation_Spec.Text_Result :=
-              Correlation_Spec.To_Text (Text);
+            V  : Natural;
+            Ok : Boolean;
          begin
-            if not R.Ok then
-               CFail (L, Load_Too_Long, Loc);
+            Parse_Natural_Text (Text, V, Ok);
+            if not Ok or else V not in 1 .. 100 then
+               CFail (L, Load_Bad_Correlation, Loc);
                return;
             end if;
-            L.Spec.Field := R.Value;
-            L.Seen_Field := True;
+            L.Spec.Percentile := V;
+            L.Seen_Percentile := True;
          end;
       elsif Is_Comparator (Key) then
          if L.Seen_Cmp then
@@ -3397,6 +3410,9 @@ package IP renames Sigma_Verdict.IP;
          elsif Kind = CF_Groups then
             Add_Group (L, Text, Loc);
             return;
+         elsif Kind = CF_Fields then
+            Add_Field (L, Text, Loc);
+            return;
          elsif Expects then
             Set_Key (L, Text, Loc);
             return;
@@ -3409,6 +3425,11 @@ package IP renames Sigma_Verdict.IP;
             Handle_Correlation_Scalar (L, Key, Text, Loc);
          elsif Kind = CF_Condition then
             Handle_Condition_Scalar (L, Key, Text, Loc);
+         elsif Kind = CF_Alias then
+            Add_Alias_Mapping
+              (L, L.Frames (L.Depth).Alias_Index, Key, Text, Loc);
+         elsif Kind = CF_Aliases then
+            CFail (L, Load_Bad_Correlation, Loc);
          end if;
          if L.Error = Load_Ok then
             L.Frames (L.Depth).Expects_Key := True;
@@ -3431,8 +3452,23 @@ package IP renames Sigma_Verdict.IP;
             L.Frames (L.Depth).Skip_Nesting :=
               L.Frames (L.Depth).Skip_Nesting + 1;
             return;
-         elsif Kind = CF_Rules or else Kind = CF_Groups then
+         elsif Kind = CF_Rules or else Kind = CF_Groups
+           or else Kind = CF_Fields or else Kind = CF_Alias
+         then
             CFail (L, Load_Bad_Correlation, Loc);
+            return;
+         elsif Kind = CF_Aliases then
+            if Expects then
+               CFail (L, Load_Bad_Correlation, Loc);
+               return;
+            end if;
+            Add_Alias (L, Key, Loc);
+            if L.Error = Load_Ok then
+               L.Frames (L.Depth).Expects_Key := True;
+               Push (L, CF_Alias, Loc);
+               L.Frames (L.Depth).Alias_Index :=
+                 L.Spec.Aliases_Count;
+            end if;
             return;
          elsif Expects then
             if Kind = CF_Root then
@@ -3466,6 +3502,13 @@ package IP renames Sigma_Verdict.IP;
                end if;
                L.Seen_Condition := True;
                Push (L, CF_Condition, Loc);
+            elsif Key = "aliases" then
+               if L.Seen_Aliases then
+                  CFail (L, Load_Bad_Correlation, Loc);
+                  return;
+               end if;
+               L.Seen_Aliases := True;
+               Push (L, CF_Aliases, Loc);
             else
                CFail (L, Load_Unsupported_Correlation, Loc);
             end if;
@@ -3491,6 +3534,12 @@ package IP renames Sigma_Verdict.IP;
               L.Frames (L.Depth).Skip_Nesting + 1;
             return;
          elsif Kind = CF_Rules or else Kind = CF_Groups then
+            CFail (L, Load_Bad_Correlation, Loc);
+            return;
+         elsif Kind = CF_Fields then
+            CFail (L, Load_Bad_Correlation, Loc);
+            return;
+         elsif Kind = CF_Alias or else Kind = CF_Aliases then
             CFail (L, Load_Bad_Correlation, Loc);
             return;
          elsif Expects then
@@ -3524,11 +3573,21 @@ package IP renames Sigma_Verdict.IP;
                Push (L, CF_Groups, Loc);
             elsif Key = "condition" then
                CFail (L, Load_Bad_Correlation, Loc);
+            elsif Key = "aliases" then
+               CFail (L, Load_Bad_Correlation, Loc);
             else
                CFail (L, Load_Unsupported_Correlation, Loc);
             end if;
          elsif Kind = CF_Condition then
-            CFail (L, Load_Unsupported_Correlation, Loc);
+            if Key = "field" then
+               if L.Seen_Field then
+                  CFail (L, Load_Bad_Correlation, Loc);
+                  return;
+               end if;
+               Push (L, CF_Fields, Loc);
+            else
+               CFail (L, Load_Unsupported_Correlation, Loc);
+            end if;
          else
             CFail (L, Load_Bad_Correlation, Loc);
          end if;
@@ -3556,12 +3615,16 @@ package IP renames Sigma_Verdict.IP;
             return;
          end if;
          if Is_Mapping then
-            if Kind = CF_Rules or else Kind = CF_Groups then
+            if Kind = CF_Rules or else Kind = CF_Groups
+              or else Kind = CF_Fields
+            then
                CFail (L, Load_Bad_Correlation, Loc);
                return;
             end if;
          else
-            if Kind /= CF_Rules and then Kind /= CF_Groups then
+            if Kind /= CF_Rules and then Kind /= CF_Groups
+              and then Kind /= CF_Fields
+            then
                CFail (L, Load_Bad_Correlation, Loc);
                return;
             end if;
@@ -3633,26 +3696,43 @@ package IP renames Sigma_Verdict.IP;
            or else not L.Seen_Timespan or else L.Spec.Timespan = 0
          then
             CFail (L, Load_Bad_Correlation, 0);
-         elsif L.Spec.Typ = Correlation_Spec.Event_Count
-           or else L.Spec.Typ = Correlation_Spec.Value_Count
+         elsif L.Spec.Typ = Correlation_Spec.Event_Count then
+            if not L.Seen_Condition or else not L.Seen_Cmp then
+               CFail (L, Load_Bad_Correlation, 0);
+            elsif L.Seen_Field or else L.Seen_Percentile then
+               CFail (L, Load_Bad_Correlation, 0);
+            end if;
+         elsif L.Spec.Typ = Correlation_Spec.Value_Count then
+            if not L.Seen_Condition or else not L.Seen_Cmp then
+               CFail (L, Load_Bad_Correlation, 0);
+            elsif L.Spec.Field_Count = 0 then
+               CFail (L, Load_Bad_Correlation, 0);
+            elsif L.Seen_Percentile then
+               CFail (L, Load_Bad_Correlation, 0);
+            end if;
+         elsif L.Spec.Typ in Correlation_Spec.Value_Sum
+           | Correlation_Spec.Value_Avg | Correlation_Spec.Value_Percentile
          then
             if not L.Seen_Condition or else not L.Seen_Cmp then
                CFail (L, Load_Bad_Correlation, 0);
-            elsif L.Spec.Typ = Correlation_Spec.Value_Count
-              and then (not L.Seen_Field
-                        or else L.Spec.Field.Length = 0)
-            then
+            elsif L.Spec.Field_Count = 0 then
                CFail (L, Load_Bad_Correlation, 0);
-            elsif L.Spec.Typ = Correlation_Spec.Event_Count
-              and then L.Seen_Field
+            elsif L.Seen_Percentile
+              and then L.Spec.Typ /= Correlation_Spec.Value_Percentile
             then
                CFail (L, Load_Bad_Correlation, 0);
             end if;
          else
-            if L.Seen_Condition or else L.Seen_Field then
+            if L.Seen_Condition or else L.Seen_Field
+              or else L.Seen_Percentile
+            then
                CFail (L, Load_Unsupported_Correlation, 0);
             end if;
          end if;
+      end if;
+
+      if L.Error = Load_Ok then
+         Finalize_Aliases (L);
       end if;
 
       if L.Error = Load_Ok then
@@ -3668,5 +3748,149 @@ package IP renames Sigma_Verdict.IP;
          Error := Load_Internal;
          Detail := 0;
    end Load_Correlation;
+
+
+   ---------------------
+   --  Stream loader  --
+   ---------------------
+
+   procedure Load_Stream
+     (YAML_Text     : String;
+      On_Detection  : Detection_Handler := null;
+      On_Correlation : Correlation_Handler := null;
+      Count         : out Natural;
+      Error         : out Load_Error;
+      Detail        : out Natural)
+   is
+      Doc_Start : Integer := YAML_Text'First;
+      Pos       : Integer := YAML_Text'First;
+      Line_Start, Line_End : Integer;
+
+      function Has_Content (First, Last : Integer) return Boolean is
+         In_Comment : Boolean := False;
+      begin
+         if First > Last then
+            return False;
+         end if;
+         for I in First .. Last loop
+            if YAML_Text (I) = ASCII.LF then
+               In_Comment := False;
+            elsif not In_Comment then
+               if YAML_Text (I) = '#' then
+                  In_Comment := True;
+               elsif YAML_Text (I) not in ' ' | ASCII.HT | ASCII.CR then
+                  return True;
+               end if;
+            end if;
+         end loop;
+         return False;
+      end Has_Content;
+
+      function Is_Marker
+        (First, Last : Integer; Marker : String) return Boolean
+      is
+         Stop : Integer := Last;
+      begin
+         while Stop >= First
+           and then YAML_Text (Stop) in ' ' | ASCII.HT | ASCII.CR
+         loop
+            Stop := Stop - 1;
+         end loop;
+         if Stop - First + 1 < Marker'Length
+           or else YAML_Text (First .. First + Marker'Length - 1) /= Marker
+         then
+            return False;
+         end if;
+         return Stop - First + 1 = Marker'Length
+           or else YAML_Text (First + Marker'Length) in ' ' | ASCII.HT;
+      end Is_Marker;
+
+      procedure Fail (E : Load_Error; Loc : Natural) is
+      begin
+         if Error = Load_Ok then
+            Error := E;
+            Detail := (if Loc = 0 then 0 else Loc);
+         end if;
+      end Fail;
+
+      procedure Deliver (First, Last : Integer) is
+         Rule : E.Compiled_Rule;
+         Spec : Correlation_Spec.Spec;
+         E    : Load_Error;
+         D    : Natural;
+      begin
+         if Error /= Load_Ok or else not Has_Content (First, Last) then
+            return;
+         end if;
+         if Count = Max_Documents then
+            Fail (Load_Too_Many_Documents, 0);
+            return;
+         end if;
+
+         Load_Correlation (YAML_Text (First .. Last), Spec, E, D);
+         if E = Load_Ok then
+            Count := Count + 1;
+            if On_Correlation /= null then
+               On_Correlation (Spec);
+            end if;
+            return;
+         elsif E /= Load_Empty_Correlation then
+            Fail (E, (if D = 0 then 0 else First + D - 1));
+            return;
+         end if;
+
+         Load_Detection (YAML_Text (First .. Last), Rule, E, D);
+         if E /= Load_Ok then
+            Fail (E, (if D = 0 then 0 else First + D - 1));
+            return;
+         end if;
+         Count := Count + 1;
+         if On_Detection /= null then
+            On_Detection (Rule);
+         end if;
+      end Deliver;
+
+   begin
+      Count := 0;
+      Error := Load_Ok;
+      Detail := 0;
+      if YAML_Text'Length = 0 then
+         Fail (Load_Empty_Rule, 0);
+         return;
+      end if;
+
+      while Pos <= YAML_Text'Last and then Error = Load_Ok loop
+         Line_Start := Pos;
+         while Pos <= YAML_Text'Last
+           and then YAML_Text (Pos) /= ASCII.LF
+         loop
+            Pos := Pos + 1;
+         end loop;
+         Line_End := Pos - 1;
+
+         if Is_Marker (Line_Start, Line_End, "---") then
+            Deliver (Doc_Start, Line_Start - 1);
+            if Pos <= YAML_Text'Last then
+               Pos := Pos + 1;
+            end if;
+            Doc_Start := Pos;
+         elsif Is_Marker (Line_Start, Line_End, "...") then
+            Deliver (Doc_Start, Line_Start - 1);
+            if Pos <= YAML_Text'Last then
+               Pos := Pos + 1;
+            end if;
+            Doc_Start := Pos;
+         elsif Pos <= YAML_Text'Last then
+            Pos := Pos + 1;
+         end if;
+      end loop;
+
+      if Error = Load_Ok then
+         Deliver (Doc_Start, YAML_Text'Last);
+      end if;
+      if Error = Load_Ok and then Count = 0 then
+         Fail (Load_Empty_Rule, 0);
+      end if;
+   end Load_Stream;
 
 end Sigma_Verdict.Boundary;

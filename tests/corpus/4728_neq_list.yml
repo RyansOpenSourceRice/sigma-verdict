@@ -1,0 +1,11 @@
+title: Detection neq list test
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID: 4728
+    CommandLine|neq:
+      - whoami
+      - hostname
+  condition: selection

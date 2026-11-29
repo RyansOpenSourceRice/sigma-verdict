@@ -57,4 +57,31 @@ package body Sigma_Verdict.Correlation_Spec with SPARK_Mode is
       return Result;
    end Resolve;
 
+   function Field_For
+     (S : Spec; Group : Text; Rule_Index : Positive) return Text
+   is
+   begin
+      for A in 1 .. S.Aliases_Count loop
+         if Same (S.Aliases (A).Name, Group) then
+            if Rule_Index <= S.Rule_Count
+              and then S.Aliases (A).Has (Rule_Index)
+            then
+               return S.Aliases (A).Fields (Rule_Index);
+            end if;
+            return Group;
+         end if;
+      end loop;
+      return Group;
+   end Field_For;
+
+   function Has_Field (S : Spec; Field : Text) return Boolean is
+   begin
+      for I in 1 .. S.Field_Count loop
+         if Same (S.Fields (I), Field) then
+            return True;
+         end if;
+      end loop;
+      return False;
+   end Has_Field;
+
 end Sigma_Verdict.Correlation_Spec;

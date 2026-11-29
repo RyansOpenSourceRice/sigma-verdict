@@ -1,0 +1,16 @@
+title: Stream good document
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID: 4728
+  condition: selection
+---
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID: 4729
+  condition: selection

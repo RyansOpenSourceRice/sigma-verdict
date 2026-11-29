@@ -3,6 +3,7 @@ with Sigma_Verdict.Boundary;
 with Sigma_Verdict.Correlation;
 with Sigma_Verdict.Correlation_Spec;
 with Sigma_Verdict.Group_Keys;
+with Sigma_Verdict.Metric_Window;
 with Sigma_Verdict.Threshold;
 with Sigma_Verdict.Temporal_Window;
 with Sigma_Verdict.Time;
@@ -14,6 +15,7 @@ procedure Correlation_Smoke is
    package Corr is new Sigma_Verdict.Correlation (Max_Events => 4);
    package Values is new Sigma_Verdict.Value_Window
      (Max_Events => 4, Max_Value_Length => 8);
+   package Metrics is new Sigma_Verdict.Metric_Window (Max_Events => 4);
    package Temporal is new Sigma_Verdict.Temporal_Window
      (Max_Events => 4, Max_Rules => 3);
    package Groups is new Sigma_Verdict.Group_Keys
@@ -253,6 +255,28 @@ begin
    end;
    Ada.Text_IO.Put_Line ("group keys: find/create checks passed");
 
+   declare
+      MW : Metrics.Window := Metrics.Empty_Window;
+      R  : Metrics.Number_Result;
+      F  : Metrics.Float_Result;
+   begin
+      Metrics.Observe (MW, 10, 10);
+      Metrics.Observe (MW, 20, 20);
+      Metrics.Observe (MW, 30, 40);
+      Check (Metrics.Count_In_Window (MW, 30, 20) = 2,
+             "metric count window");
+      R := Metrics.Sum_In_Window (MW, 30, 20);
+      Check (R.Ok and then R.Value = 60, "metric sum");
+      F := Metrics.Average_In_Window (MW, 30, 20);
+      Check (F.Ok and then F.Value = 30.0, "metric average");
+      R := Metrics.Percentile_In_Window (MW, 30, 20, 50);
+      Check (R.Ok and then R.Value = 20, "metric median");
+      R := Metrics.Percentile_In_Window (MW, 30, 20, 100);
+      Check (R.Ok and then R.Value = 40, "metric max");
+      Check (Metrics.Holds (Cmp_GTE, 30.0, 30.0), "metric float holds");
+   end;
+   Ada.Text_IO.Put_Line ("metric window: sum/average/percentile passed");
+
    Load_Corr ("tests/corpus/corr_event_count.yml");
    Check (CSpec.Typ = Sigma_Verdict.Correlation_Spec.Event_Count,
           "event_count type");
@@ -289,6 +313,52 @@ begin
    Check (CSpec.Typ = Sigma_Verdict.Correlation_Spec.Temporal_Ordered,
           "temporal_ordered type");
 
+   Load_Corr ("tests/corpus/corr_field_list.yml");
+   Check (CSpec.Typ = Sigma_Verdict.Correlation_Spec.Value_Count
+            and then CSpec.Field_Count = 2,
+          "multi-field value_count");
+
+   Load_Corr ("tests/corpus/corr_value_sum.yml");
+   Check (CSpec.Typ = Sigma_Verdict.Correlation_Spec.Value_Sum
+            and then CSpec.Field_Count = 1
+            and then Sigma_Verdict.Correlation_Spec.Same
+              (CSpec.Field, Sigma_Verdict.Correlation_Spec.To_Text
+                ("BytesSent").Value),
+          "value_sum spec");
+   Load_Corr ("tests/corpus/corr_value_avg.yml");
+   Check (CSpec.Typ = Sigma_Verdict.Correlation_Spec.Value_Avg,
+          "value_avg spec");
+   Load_Corr ("tests/corpus/corr_value_percentile.yml");
+   Check (CSpec.Typ = Sigma_Verdict.Correlation_Spec.Value_Percentile
+            and then CSpec.Percentile = 95,
+          "value_percentile spec");
+
+   Load_Corr ("tests/corpus/corr_aliases.yml");
+   Check (CSpec.Aliases_Count = 1, "alias count");
+   Check (Sigma_Verdict.Correlation_Spec.Same
+            (Sigma_Verdict.Correlation_Spec.Field_For
+               (CSpec,
+                Sigma_Verdict.Correlation_Spec.To_Text ("ip").Value, 1),
+             Sigma_Verdict.Correlation_Spec.To_Text ("src_ip").Value)
+            and then Sigma_Verdict.Correlation_Spec.Same
+              (Sigma_Verdict.Correlation_Spec.Field_For
+                 (CSpec,
+                  Sigma_Verdict.Correlation_Spec.To_Text ("ip").Value, 2),
+               Sigma_Verdict.Correlation_Spec.To_Text ("dest_ip").Value),
+          "alias field resolution");
+   Check (Sigma_Verdict.Correlation_Spec.Has_Field
+            (CSpec,
+             Sigma_Verdict.Correlation_Spec.To_Text ("ResponseTime").Value)
+            = False,
+          "field lookup clears between loads");
+   Load_Corr ("tests/corpus/corr_value_percentile.yml");
+   Check (Sigma_Verdict.Correlation_Spec.Has_Field
+            (CSpec,
+             Sigma_Verdict.Correlation_Spec.To_Text ("ResponseTime").Value),
+          "field lookup metric");
+
+   Load_Corr ("tests/corpus/corr_alias_bad.yml",
+              Load_Bad_Correlation);
    Load_Corr ("tests/corpus/corr_bad_type.yml",
               Load_Unsupported_Correlation);
    Load_Corr ("tests/corpus/corr_missing_group.yml",
@@ -297,10 +367,8 @@ begin
               Load_Bad_Correlation);
    Load_Corr ("tests/corpus/corr_bad_condition.yml",
               Load_Bad_Correlation);
-   Load_Corr ("tests/corpus/corr_field_list.yml",
-              Load_Unsupported_Correlation);
    Load_Corr ("tests/corpus/corr_unknown_key.yml",
-              Load_Unsupported_Correlation);
+              Load_Bad_Correlation);
    Load_Corr ("tests/corpus/corr_bad_container.yml",
               Load_Bad_Correlation);
    Load_Corr ("tests/corpus/corr_no_correlation.yml",
