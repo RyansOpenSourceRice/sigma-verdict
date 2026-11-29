@@ -1,4 +1,10 @@
 # sigma-verdict
+
+[![CI](https://img.shields.io/github/actions/workflow/status/RyansOpenSourceRice/sigma-verdict/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/RyansOpenSourceRice/sigma-verdict/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square)](LICENSE)
+[![SPARK](https://img.shields.io/badge/SPARK-Silver%20%7C%201159%20proved-blueviolet?style=flat-square)](proof/README.md)
+[![Version](https://img.shields.io/badge/version-0.1.0--dev-orange?style=flat-square)](CHANGELOG.md)
+
 An independent Sigma rule evaluator written in the Ada programming language — parse, validate, and match Sigma detection rules against logs. Not affiliated with or endorsed by AdaCore or the Sigma project.
 
 > **Status: P7 conformance checkpoint; maintenance pause (not abandoned).**
