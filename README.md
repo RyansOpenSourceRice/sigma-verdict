@@ -1,19 +1,24 @@
 # sigma-verdict
 An independent Sigma rule evaluator written in the Ada programming language — parse, validate, and match Sigma detection rules against logs. Not affiliated with or endorsed by AdaCore or the Sigma project.
 
-> **Status: P7 complete; development paused (not abandoned), and not yet
-> usable in production tools.**
-> The core covers P0-P7: structural modifiers, views
-> (`windash`/`wide`/`utf16le`/`base64*`), comparisons/CIDR, `neq`,
-> timestamp parts, wildcards and the spec `re` subset,
-> `fieldref`/`expand`, and parenthesized conditions with
+> **Status: P7 conformance checkpoint; maintenance pause (not abandoned).**
+> P0-P7 implement the current Sigma 2.1 evaluation scope: structural
+> modifiers, views (`windash`/`wide`/`utf16le`/`base64*`),
+> comparisons/CIDR, `neq`, timestamp parts, wildcards and the spec `re`
+> subset, `fieldref`/`expand`, and parenthesized conditions with
 > `1 of them`/`all of them`. The P5 state model, P5/P7 correlation
-> loader (including metric types, aliases and multi-field fields),
-> P6 loader validation and P7 multi-document stream loader are in
-> place. The planned review is around 2027-02-28; see
-> [MAINTENANCE.md](MAINTENANCE.md) for the pinned baseline and resume
-> checklist. Legacy Sigma v1 `count()`/`near`, SIEM translation and
-> `value_median` remain explicit non-goals.
+> loader (metric types, aliases and multi-field fields), P6 loader
+> validation and P7 multi-document stream loader are in place.
+>
+> P7 is a conformance milestone, not a 1.0 release. The library remains
+> pre-0.1.0 (the public API is not frozen); production hardening,
+> packaging and the 1.0 API freeze are deliberately deferred to the
+> post-P7 phase rather than silently claimed by this checkpoint. The
+> pause is a planned stop at a green, reproducible state. The planned
+> review is around 2027-02-28; see [MAINTENANCE.md](MAINTENANCE.md) for
+> the pinned baseline and resume checklist. Legacy Sigma v1
+> `count()`/`near`, SIEM translation and `value_median` remain explicit
+> non-goals.
 
 ## Layout
 

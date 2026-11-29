@@ -6,10 +6,12 @@ outside the proven subset, silver-clean at every step.
 
 ## Status — paused after P7 (2026-11-28)
 
-P0-P7 are complete and the merge gate is green. Development is paused,
-not abandoned: `main` is canonical, no scheduled jobs are running, and
-`MAINTENANCE.md` records the reproducible baseline and resume checklist.
-The planned review is around 2027-02-28.
+The P0-P7 conformance scope is complete and the merge gate is green.
+P7 is not a 1.0 production-readiness claim; the post-P7 phase is
+deliberately deferred. Development is paused, not abandoned: `main` is
+canonical, no scheduled jobs are running, and `MAINTENANCE.md` records
+the reproducible baseline and resume checklist. The planned review is
+around 2027-02-28.
 
 Locked decisions (2026-11-16):
 - D1 Correlation state is caller-owned. The library stays stateless and
@@ -159,6 +161,14 @@ timestamp components. Correlation support gains metric types
 `Boundary.Load_Stream` (detection and correlation callbacks, no
 whole-stream rule array). `value_percentile` uses nearest-rank with
 an optional `percentile` key (default 50).
+
+## Post-P7 — production readiness (not started)
+
+P7 proves Sigma 2.1 conformance, not production readiness. A future 1.0
+gate is expected to cover the API freeze, release packaging,
+capacity/performance and integration/fuzz testing, and operational
+documentation. These are explicitly deferred, not silently assumed
+complete by the P7 checkpoint.
 
 ## Invariants (every phase)
 - SPECIFICATION.md delta + CHANGELOG.md entry on any public API change.
