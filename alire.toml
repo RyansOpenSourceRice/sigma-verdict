@@ -1,6 +1,8 @@
 name = "sigma_verdict"
 description = "Deterministic Sigma evaluator in SPARK Ada (IN DEVELOPMENT)"
 version = "0.1.0-dev"
+#  alire/alire.lock is committed for reproducible builds; keep it in sync
+#  when dependencies change.
 tags = ["sigma", "detection", "spark", "security"]
 licenses = "Apache-2.0"
 website = "https://github.com/RyansOpenSourceRice/sigma-verdict"

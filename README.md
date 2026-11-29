@@ -1,7 +1,8 @@
 # sigma-verdict
 An independent Sigma rule evaluator written in the Ada programming language — parse, validate, and match Sigma detection rules against logs. Not affiliated with or endorsed by AdaCore or the Sigma project.
 
-> **Status: in core development, not yet usable in production tools.**
+> **Status: P7 complete; development paused (not abandoned), and not yet
+> usable in production tools.**
 > The core covers P0-P7: structural modifiers, views
 > (`windash`/`wide`/`utf16le`/`base64*`), comparisons/CIDR, `neq`,
 > timestamp parts, wildcards and the spec `re` subset,
@@ -9,7 +10,9 @@ An independent Sigma rule evaluator written in the Ada programming language — 
 > `1 of them`/`all of them`. The P5 state model, P5/P7 correlation
 > loader (including metric types, aliases and multi-field fields),
 > P6 loader validation and P7 multi-document stream loader are in
-> place. Legacy Sigma v1 `count()`/`near`, SIEM translation and
+> place. The planned review is around 2027-02-28; see
+> [MAINTENANCE.md](MAINTENANCE.md) for the pinned baseline and resume
+> checklist. Legacy Sigma v1 `count()`/`near`, SIEM translation and
 > `value_median` remain explicit non-goals.
 
 ## Layout
