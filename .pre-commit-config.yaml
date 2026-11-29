@@ -7,8 +7,9 @@ repos:
     rev: v2.3.0
     hooks:
       - id: codespell
-        # crate = Alire package unit (alire.toml/.gpr), not a typo of "create".
-        args: [-L, crate]
+        # crate = Alire package unit (alire.toml/.gpr), not a typo of
+        # "create"; fulfilment = Alire lockfile field, not "fulfillment".
+        args: [-L, "crate,fulfilment"]
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v4.6.0
     hooks:

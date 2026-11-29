@@ -4,11 +4,12 @@
 # Ada Library Information
 *.ali
 
-# Alire / GPRbuild outputs (regenerable)
+# Alire / GPRbuild outputs (regenerable), except the solved lockfile.
 obj/
 lib/
 bin/
-alire/
+alire/*
+!alire/alire.lock
 config/
 *.lexch
 *.bexch

@@ -31,6 +31,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   `lte`, `windash` over integers, two-matcher chains, and the new
   schema failures; `validation_smoke` covers duplicate keys inline
   (duplicate YAML keys are not valid corpus fixtures for `check-yaml`).
+### Changed
+- Project development paused after P7 (not abandoned). Added
+  `MAINTENANCE.md`, committed `alire/alire.lock`, pinned the Alire
+  indexes to commit SHAs, and archived the final P7 proof log under
+  `proof/history/`.
 ### Removed
 - Legacy Sigma v1 `count()` aggregation and `near` condition nodes.
   Sigma 2.1 has no pipe aggregation; both are now rejected at load

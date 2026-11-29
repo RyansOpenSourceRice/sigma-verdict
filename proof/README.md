@@ -63,6 +63,10 @@ Current result (P7, fresh `gnatprove --clean` + `sh scripts/prove.sh`):
 1159 checks proved, 0 unproved; peak engine RSS is reported in the
 newest `proof/logs/*.mem` file.
 
+The final pre-pause log and memory samples are archived, compressed, in
+`proof/history/` because GitHub Actions logs expire.  See
+`proof/history/README.md` for the commit, hashes and counts.
+
 ## If a proof run dies again
 
 1. Read the newest `proof/logs/prove-*.log` and check the last stage.

@@ -58,12 +58,14 @@ jobs:
 
       - name: Add Alire indexes
         #  A fresh alr ships with no indexes at all, so add both
-        #  explicitly: community pinned to the known-good branch (same
-        #  as the day-one local setup), plus flyology (adayaml).
+        #  explicitly.  Both are pinned to commit SHAs so a paused
+        #  repository does not depend on moving branches:
+        #  community = stable-1.4.0 at 637ee36 (2026-11-28),
+        #  flyology  = main at dd1fad8 (2026-11-28).
         #  -n everywhere keeps downloads non-interactive.
         run: |
-          alr -n index --add git+https://github.com/alire-project/alire-index#stable-1.4.0 --name community
-          alr -n index --add git+https://github.com/flyology-ada/alire-index.git --name flyology
+          alr -n index --add 'git+https://github.com/alire-project/alire-index.git#637ee364230e2a56ae055f97661959d4a6639bc8' --name community
+          alr -n index --add 'git+https://github.com/flyology-ada/alire-index.git#dd1fad8bb2f1402cc36fc824fd0ffac198e964e7' --name flyology
 
       - name: Select toolchain (pinned latest stable)
         #  16.1.0/26.0.1 are the newest stable releases with Linux
@@ -108,10 +110,11 @@ jobs:
           "$HOME/.local/bin/alr" --version
 
       - name: Add Alire indexes
-        #  Same as build-test-prove: pinned community + flyology.
+        #  Same commit-pinned community + flyology indexes as
+        #  build-test-prove.
         run: |
-          alr -n index --add git+https://github.com/alire-project/alire-index#stable-1.4.0 --name community
-          alr -n index --add git+https://github.com/flyology-ada/alire-index.git --name flyology
+          alr -n index --add 'git+https://github.com/alire-project/alire-index.git#637ee364230e2a56ae055f97661959d4a6639bc8' --name community
+          alr -n index --add 'git+https://github.com/flyology-ada/alire-index.git#dd1fad8bb2f1402cc36fc824fd0ffac198e964e7' --name flyology
 
       - name: Select toolchain (pinned latest stable)
         run: alr -n toolchain --select gnat_native=16.1.0 gprbuild=26.0.1

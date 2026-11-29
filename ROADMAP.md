@@ -4,15 +4,23 @@ Goal: `sigma-verdict` evaluates any current Sigma 2.x detection rule —
 full detection semantics in the SPARK core, fail-closed on everything
 outside the proven subset, silver-clean at every step.
 
+## Status — paused after P7 (2026-11-28)
+
+P0-P7 are complete and the merge gate is green. Development is paused,
+not abandoned: `main` is canonical, no scheduled jobs are running, and
+`MAINTENANCE.md` records the reproducible baseline and resume checklist.
+The planned review is around 2027-02-28.
+
 Locked decisions (2026-11-16):
 - D1 Correlation state is caller-owned. The library stays stateless and
   reentrant; multi-event rules take an explicit bounded state record
   in/out (norm for SPARK detection-library workflows).
 - D2 IPv6 CIDR is in scope (P2). 128-bit parse + prefix match in core,
   malformed input fails closed.
-- D3 `near` stays explicitly `Unsupported`. Deferred, not opposed: the
-  `N_Near` node reserves the shape so it can be added later without an
-  API break. Effort stays on supported goals.
+- D3 `near` is outside the Sigma 2.x grammar. It is rejected at load,
+  and no placeholder node is reserved: P7 removed the earlier `N_Near`
+  node. Reintroducing v1 semantics would be a separate design decision,
+  not a latent API shape.
 - D4 Conformance corpus is hand-written vectors only. SigmaHQ's rule
   corpus is DRL-licensed and is never vendored; pySigma is a grammar
   reference, not a test source.
